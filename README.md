@@ -2,8 +2,9 @@
 
 AI-assisted SIWES / industrial training / internship placement platform.
 
-**Current state: backend foundation.** Data model, authentication, and the durable agent-task
-engine are built and tested. There is no AI, discovery, email sending or frontend yet.
+**Current state: backend only.** Accounts, student onboarding, document upload with background
+CV reading, company records with website research, and the durable agent-task engine are built
+and tested. There is no AI model, matching, application sending or frontend yet.
 See `docs/IMPLEMENTATION_PLAN.md` for exactly what is and is not done.
 
 ## Run locally (Windows, no PostgreSQL or Redis needed)
@@ -12,6 +13,7 @@ See `docs/IMPLEMENTATION_PLAN.md` for exactly what is and is not done.
 cd backend
 python -m pip install -r requirements\base.txt
 python manage.py migrate
+python manage.py seed_reference_data
 python manage.py test tests
 python manage.py createsuperuser
 python manage.py runserver
@@ -47,14 +49,24 @@ stack by killing a worker mid-task (Linux/macOS).
 | POST | `/api/v1/auth/register/` | student or employer sign-up |
 | POST | `/api/v1/auth/login/`, `/refresh/` | JWT |
 | GET/PATCH | `/api/v1/auth/me/` | own account |
+| POST | `/api/v1/auth/verify-email/request/`, `/confirm/` | email verification |
+| POST | `/api/v1/auth/password-reset/request/`, `/confirm/` | password reset |
+| GET/PATCH | `/api/v1/students/me/` | profile + preferences + what is still missing |
+| POST | `/api/v1/students/me/complete-onboarding/` | |
+| GET/POST/DELETE | `/api/v1/students/me/skills/`, `/{id}/confirm/` | skills (CV suggestions need confirming) |
+| CRUD | `/api/v1/students/me/experiences/` | projects, certifications, experience |
+| GET/POST | `/api/v1/universities/?search=`, `/{id}/departments/` | institution lookup |
+| GET/POST/DELETE | `/api/v1/documents/`, `/{id}/download/`, `/{id}/text/` | private documents |
+| GET | `/api/v1/companies/`, `/api/v1/opportunities/` | browse with filters |
+| POST | `/api/v1/companies/`, `/{id}/research/` | admin: add a company, read its website |
 | POST | `/api/v1/agents/tasks/` | start a task → 202 + id |
 | GET | `/api/v1/agents/tasks/`, `/{id}/` | own tasks, with steps and pending approvals |
 | POST | `/api/v1/agents/tasks/{id}/pause/`, `/resume/`, `/cancel/` | |
 | GET | `/api/v1/approvals/?status=pending` | own approval requests |
 | POST | `/api/v1/approvals/{id}/approve/`, `/reject/` | |
 
-The only workflow registered today is `system.selftest` (admins only), an infrastructure
-diagnostic. Product workflows arrive with the agent phases.
+Workflows registered today: `documents.extract_cv` (started by a CV upload),
+`companies.research_website` (admin) and `system.selftest` (admin diagnostic).
 
 ## Docs
 

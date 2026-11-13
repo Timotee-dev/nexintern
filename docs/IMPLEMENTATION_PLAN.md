@@ -27,19 +27,39 @@ Built now because every later phase runs on it.
 - ⬜ LangGraph orchestrator inside steps (with Phase 5).
 - ⬜ Admin inspection / safe-retry endpoints (with Phase 11).
 
-## Phase 3: Authentication and student profiles 🟡
+## Phase 3: Authentication and student profiles ✅
 - ✅ Register (student / employer), login, token refresh, `me`; password validation; role
   cannot be self-assigned or self-changed.
-- ⬜ Email verification, password reset.
-- ⬜ Onboarding API: profile, preferences, skills, experiences; university/department lookup.
-- ⬜ Document upload: type/size validation, hashing, private storage, authorized download.
-- ⬜ CV text extraction, with a review-and-confirm step (extracted items stay `confirmed=false`).
+- ✅ Email verification (signed link, 3 days) and password reset (one-hour, single-use link,
+  no account probing). Emails print to the console in dev; Brevo/SMTP by env var in production
+  (the Brevo sender is written but has not been run against a live Brevo account).
+- ✅ Onboarding API: profile, preferences, skills, projects/certifications/experience,
+  institution and department lookup (students can add a missing school; stored unverified),
+  a `missing` list of what the placement agent still needs, and an explicit completion step.
+- ✅ Document upload: size, extension and real-content checks; random stored names; SHA-256
+  de-duplication; owner-only download; delete removes the bytes.
+- ✅ CV reading as a background agent task (PDF and DOCX). Skills are suggested by literal
+  match against the skill vocabulary and stay unconfirmed until the student confirms them.
+- ✅ `seed_reference_data`: 45 institutions and 103 skills to start with.
+- ⬜ Scanned/image CVs (OCR). They currently fail with a clear message.
+- ⬜ Model-based CV parsing (projects, experience, education) arrives with Phase 5.
+- ⬜ Cloud file storage. Files are on local disk today; a host with an ephemeral disk
+  (Render) needs Cloudinary/S3 before launch (Phase 12).
 
-## Phase 4: Company and opportunity discovery ⬜
-- Company identity resolution (normalized name + domain) and merge.
-- Fetcher with SSRF protection, robots.txt and rate-limit respect; sources stored as evidence.
-- Search-API adapter; employer-registered companies; evidence-level assignment rules.
-- Browse / filter / search API.
+## Phase 4: Company and opportunity discovery 🟡
+- ✅ Company identity resolution: normalized name + website domain, namesakes with different
+  sites kept apart, shared hosts (Facebook, Gmail, job boards) never used as identity.
+- ✅ Safe fetcher: public addresses only (checked per redirect hop and on the live socket),
+  robots.txt obeyed, per-host rate limit, size cap, no logins/CAPTCHA/403 workarounds.
+- ✅ Website research workflow (`companies.research_website`, admin-started): reads a
+  company's own pages, stores each page as a source, saves contact emails with the page they
+  came from, and records which pages mention SIWES / industrial training / internships.
+  Mentions are stored as evidence only; no opportunity is created from a keyword.
+- ✅ Browse API with filters for companies and opportunities; admin add-company endpoint.
+- ⬜ Discovery from search / job APIs (needs an API key; see open decisions).
+- ⬜ Turning stored sources into opportunities with an evidence level (needs the research
+  agent, Phase 5).
+- ⬜ Employer-registered companies (Phase 9). Source freshness re-checks on a schedule.
 
 ## Phase 5: AI intelligence and matching ⬜
 - LLM provider interface, structured output, model tiering, usage + cost records, spend limits.
@@ -62,5 +82,6 @@ Built now because every later phase runs on it.
 ## Phase 12: End-to-end tests and deployment (Render) ⬜
 
 ## Next engineering task
-Finish Phase 3: onboarding API, document upload with authorized download, CV extraction with
-student confirmation. No external accounts are needed for it.
+Phase 5: the LLM provider layer with usage/cost tracking and spend limits, then the research
+agent (sources → opportunities with evidence levels) and the hybrid matcher. This is the first
+phase that needs an external account: an AI provider API key.

@@ -8,6 +8,9 @@ v1 = [
     path("health/", HealthView.as_view(), name="health"),
     path("auth/", include("apps.accounts.urls")),
     path("", include("apps.agents.urls")),
+    path("", include("apps.students.urls")),
+    path("", include("apps.universities.urls")),
+    path("", include("apps.companies.urls")),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
 ]

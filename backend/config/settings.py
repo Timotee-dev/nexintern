@@ -140,6 +140,8 @@ REST_FRAMEWORK = {
         "user": os.environ.get("THROTTLE_USER", "600/min"),
         "auth": os.environ.get("THROTTLE_AUTH", "20/min"),
         "agent_start": os.environ.get("THROTTLE_AGENT_START", "30/hour"),
+        "upload": os.environ.get("THROTTLE_UPLOAD", "30/hour"),
+        "suggest": os.environ.get("THROTTLE_SUGGEST", "20/hour"),
     },
     "EXCEPTION_HANDLER": "apps.common.api.exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -151,6 +153,34 @@ SIMPLE_JWT = {
 }
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "" if PRODUCTION else "http://localhost:5173")
+
+# --- Email ----------------------------------------------------------------------
+# Dev prints emails to the console. Production: set BREVO_API_KEY (HTTP API), or standard SMTP vars.
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or (
+    "apps.common.mail.BrevoEmailBackend" if BREVO_API_KEY
+    else "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("EMAIL_HOST")
+    else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", 587))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = True
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "NEXINTERN <no-reply@nexintern.local>")
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+EMAIL_VERIFY_MAX_AGE_SECONDS = 3 * 24 * 3600
+PASSWORD_RESET_TIMEOUT = 3600  # Django setting: reset links live one hour
+
+# --- Uploads --------------------------------------------------------------------
+UPLOAD_MAX_BYTES = int(os.environ.get("UPLOAD_MAX_BYTES", 5 * 1024 * 1024))
+DATA_UPLOAD_MAX_MEMORY_SIZE = UPLOAD_MAX_BYTES + 1024 * 1024
+
+# --- Outbound fetching (company research) -----------------------------------------
+FETCH_USER_AGENT = os.environ.get("FETCH_USER_AGENT", f"NexinternBot/0.1 (+{FRONTEND_URL})")
+FETCH_MAX_BYTES = 1_000_000
+FETCH_MIN_INTERVAL_SECONDS = float(os.environ.get("FETCH_MIN_INTERVAL_SECONDS", 2))
+FETCH_MAX_REDIRECTS = 4
 
 # --- Celery / agent execution ------------------------------------------------
 REDIS_URL = os.environ.get("REDIS_URL", "")
@@ -190,6 +220,9 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"json": {"()": "apps.common.logging.JsonFormatter"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
-    "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "CRITICAL" if "test" in sys.argv else "INFO")},
+    "handlers": {"console": {
+        "class": "logging.StreamHandler", "formatter": "json",
+        "level": os.environ.get("LOG_LEVEL", "CRITICAL" if "test" in sys.argv else "INFO"),
+    }},
+    "root": {"handlers": ["console"], "level": "INFO"},
 }

@@ -6,4 +6,6 @@ class AgentsConfig(AppConfig):
     label = "agents"
 
     def ready(self):
-        from . import workflows  # noqa: F401  (registers built-in workflows)
+        from django.utils.module_loading import autodiscover_modules
+
+        autodiscover_modules("workflows")  # every app may register workflows in its workflows.py

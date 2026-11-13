@@ -1,10 +1,14 @@
 from django.urls import path
 
-from .api import LoginView, MeView, RefreshView, RegisterView
+from . import api
 
 urlpatterns = [
-    path("register/", RegisterView.as_view(), name="auth-register"),
-    path("login/", LoginView.as_view(), name="auth-login"),
-    path("refresh/", RefreshView.as_view(), name="auth-refresh"),
-    path("me/", MeView.as_view(), name="auth-me"),
+    path("register/", api.RegisterView.as_view(), name="auth-register"),
+    path("login/", api.LoginView.as_view(), name="auth-login"),
+    path("refresh/", api.RefreshView.as_view(), name="auth-refresh"),
+    path("me/", api.MeView.as_view(), name="auth-me"),
+    path("verify-email/request/", api.VerifyEmailRequestView.as_view(), name="auth-verify-request"),
+    path("verify-email/confirm/", api.VerifyEmailConfirmView.as_view(), name="auth-verify-confirm"),
+    path("password-reset/request/", api.PasswordResetRequestView.as_view(), name="auth-reset-request"),
+    path("password-reset/confirm/", api.PasswordResetConfirmView.as_view(), name="auth-reset-confirm"),
 ]

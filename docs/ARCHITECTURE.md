@@ -1,6 +1,6 @@
 # NEXINTERN: Architecture Decisions
 
-Status: living document. Last updated at the end of Phase 2.
+Status: living document. Last updated after Phase 3 and the first half of Phase 4.
 
 ## 1. Shape of the system
 
@@ -79,6 +79,21 @@ models: e.g. `email_accounts.provider`, `payments.provider`.
 levels from the spec (confirmed SIWES → unverified). The UI shows the stored level; nothing in
 the system may present a company as "accepting interns" above its recorded evidence.
 
+**D12. One door to the outside web.** Every outbound page fetch goes through
+`companies/fetcher.py`. It refuses anything that is not a public http(s) page, obeys
+robots.txt, rate-limits per host and never works around a login, 403 or CAPTCHA. What comes
+back is treated as data: fixed rules pull out emails, links and keyword mentions. Page text
+never reaches a code path that can change permissions, verification status or start work
+(there is a test with an injection attempt in the page).
+
+**D13. Nothing about a student is asserted without the student.** CV reading only suggests
+skills that literally appear in the text and exist in the vocabulary, marked unconfirmed.
+Matching and document generation will read confirmed data only.
+
+**D14. A keyword is not an opening.** Website research records "this page mentions SIWES" with
+the URL. Creating an opportunity, and choosing its evidence level, is a separate, later
+decision made from stored sources.
+
 ## 3. Deviations from the brief, and why
 
 | Brief | What was done | Why |
@@ -98,5 +113,10 @@ the system may present a company as "accepting interns" above its recorded evide
 3. **Gmail access.** Reading replies requires Gmail scopes that Google classifies as
    restricted; a public app must pass Google's verification before non-test users can connect.
    Sending-only is far easier to get approved. This affects the Phase 8 timeline.
+5. **Search provider for discovery.** Finding companies the platform does not know yet needs
+   a search or jobs API (key + cost). Until then companies enter through admins and, later,
+   employer registration.
+6. **File storage.** Uploads are on local disk. Render's disk does not persist across
+   deploys, so Cloudinary or S3 must be wired in before launch.
 4. **Plan limits.** The brief gives prices but not the per-plan limits (tasks, applications,
    etc.). Needed before Phase 11.
