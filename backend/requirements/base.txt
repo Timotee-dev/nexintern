@@ -11,3 +11,6 @@ redis>=5.2
 pypdf>=5.0
 python-docx>=1.1
 requests>=2.32
+pydantic>=2.9
+cryptography>=43
+reportlab>=4.2

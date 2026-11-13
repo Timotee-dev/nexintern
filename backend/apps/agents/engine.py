@@ -53,6 +53,10 @@ class PermanentError(Exception):
     """Retrying will not help. Fails the step immediately."""
 
 
+class OutcomeUnknown(PermanentError):
+    """Raised inside ctx.action() when a call may or may not have gone through (e.g. a timeout)."""
+
+
 class WaitForApproval(Exception):
     def __init__(self, approval):
         super().__init__(f"waiting for approval {approval.pk}")
@@ -155,6 +159,10 @@ class StepContext:
                 return found
         try:
             response = fn()
+        except OutcomeUnknown as exc:
+            row.error = str(exc)  # stays STARTED: it must be verified, never blindly repeated
+            row.save(update_fields=["error", "updated_at"])
+            raise
         except Exception as exc:
             row.status, row.error = AgentAction.Status.FAILED, f"{type(exc).__name__}: {exc}"
             row.save(update_fields=["status", "error", "updated_at"])
@@ -163,10 +171,10 @@ class StepContext:
         row.save(update_fields=["status", "response", "updated_at"])
         return response
 
-    def require_approval(self, kind: str, payload: dict, *, application=None, expires_in: timedelta | None = None) -> AgentApproval:
+    def request_approval(self, kind: str, payload: dict, *, application=None, expires_in: timedelta | None = None) -> AgentApproval:
         """
-        Pause the task until the user decides. Returns the approval once decided (check
-        `.status`); until then raises WaitForApproval, which parks the task.
+        Create (or fetch) an approval request without waiting. Lets a step ask for several
+        decisions at once: request them all, then `raise WaitForApproval` if any is PENDING.
 
         `payload` must be built from checkpointed data so it is identical when the step re-runs
         after the decision: an approval only counts for the exact payload the user saw.
@@ -182,16 +190,20 @@ class StepContext:
         if created:
             notify(self.task.user, NotificationKind.APPROVAL_REQUESTED, "Your approval is needed",
                    data={"task_id": str(self.task.pk), "approval_id": str(approval.pk)})
+        if approval.status == AgentApproval.Status.PENDING and approval.expires_at and approval.expires_at <= timezone.now():
+            approval.status = AgentApproval.Status.EXPIRED
+            approval.save(update_fields=["status", "updated_at"])
+        if approval.status == AgentApproval.Status.APPROVED and approval.payload_hash != digest:
+            raise PermanentError("What is about to be executed differs from what was approved; refusing")
+        return approval
+
+    def require_approval(self, kind: str, payload: dict, *, application=None, expires_in: timedelta | None = None) -> AgentApproval:
+        """Park the task until the user decides. Returns the approval once decided (check `.status`)."""
+        approval = self.request_approval(kind, payload, application=application, expires_in=expires_in)
         if approval.status == AgentApproval.Status.PENDING:
-            if approval.expires_at and approval.expires_at <= timezone.now():
-                approval.status = AgentApproval.Status.EXPIRED
-                approval.save(update_fields=["status", "updated_at"])
-            else:
-                raise WaitForApproval(approval)
+            raise WaitForApproval(approval)
         if approval.status == AgentApproval.Status.EXPIRED:
             raise PermanentError("Approval request expired")
-        if approval.payload_hash != digest:
-            raise PermanentError("What is about to be executed differs from what was approved; refusing")
         return approval
 
 

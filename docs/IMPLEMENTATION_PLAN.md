@@ -61,27 +61,63 @@ Built now because every later phase runs on it.
   agent, Phase 5).
 - ⬜ Employer-registered companies (Phase 9). Source freshness re-checks on a schedule.
 
-## Phase 5: AI intelligence and matching ⬜
-- LLM provider interface, structured output, model tiering, usage + cost records, spend limits.
-- Embeddings + pgvector; hybrid matcher with configurable weights and per-factor explanations.
-- LangGraph orchestrator; Student Profile, Discovery, Research and Matching agents as workflows.
+## Phase 5: AI intelligence and matching 🟡
+- ✅ One model seam (`ai_engine/llm.py`): any OpenAI-compatible chat endpoint, two tiers
+  (small / large), every call recorded with tokens and cost, identical requests served from
+  the stored result, per-user daily and global daily/monthly spend ceilings with an admin
+  alert, structured output validated with one repair attempt. Tested against a stand-in
+  provider and mocked HTTP; **not yet run against a real provider**.
+- ✅ Matching (`opportunities/matching.py`): deterministic, no model. Blockers (wrong course,
+  outside the student's states, expired, graduates-only) give no score; otherwise seven
+  explained factors with weights in `MATCH_WEIGHTS`. `GET /matches/`.
+- ✅ Evidence levels: a company with only a contact address becomes one UNCONFIRMED
+  speculative opportunity. With AI on, a level is raised only if the model quotes a sentence
+  that is really on a stored page and that sentence says what is claimed.
+- ⬜ Embeddings / pgvector semantic similarity. ⬜ LangGraph orchestrator.
+- ⬜ Model-based CV parsing and reading the student's free-text request (it is stored, not yet interpreted).
 
-## Phase 6: Document generation ⬜
-- CV, cover letter, SIWES application letter, application email: generated only from confirmed
-  profile data, each traceable to an `ai_generations` row; PDF export; versioning.
+## Phase 6: Document generation ✅
+- ✅ Application email and cover letter from the student's confirmed facts only (templates).
+  With AI on, a rewritten email is used only if it names no skill the student has not confirmed.
+- ✅ Cover letter and any document as PDF; a CV PDF generated from the profile.
+- ✅ Versioned documents; the student can edit, which voids any pending approval.
 
-## Phase 8: Email integration and application execution ⬜
-- Gmail OAuth (connect / disconnect / revoke), encrypted tokens.
-- Send approved applications through `ctx.action` with Sent-folder verification.
-- Reply monitoring, classification, application status updates, follow-up drafts.
-- Playwright worker for supported web forms; pause for human verification.
+## Phase 7: Persistent agent infrastructure and the placement agent ✅
+- ✅ Engine (see above) plus the two product workflows:
+  `placement.find` (check profile → pick known companies → research → match → write) and
+  `applications.submit` (freeze exact content → student approval → send once → evidence).
+- ⬜ Admin inspection / safe-retry endpoints (Phase 11).
 
-## Phase 9: Employer portal ⬜
-## Phase 10: Frontend (React + TypeScript), then React Native ⬜
-## Phase 11: Monitoring, payments (Paystack/Flutterwave), security hardening, NDPA compliance ⬜
-## Phase 12: End-to-end tests and deployment (Render) ⬜
+## Phase 8: Email integration and application execution 🟡
+- ✅ Gmail OAuth with send-only scope, tokens encrypted at rest, disconnect revokes and wipes,
+  token refresh, quota/outage retries, timeout treated as "outcome unknown" (never re-sent).
+  Tested against a stand-in for Google's API; **not yet run against real Google**.
+- ✅ Three delivery channels, each with its own evidence: Gmail (message id), on-platform
+  (employer's applicant list), and manual (the student sends it and says so; recorded as the
+  student's statement, never as a platform send).
+- ⬜ Reply monitoring, classification and follow-ups (needs Gmail's restricted read scope).
+- ⬜ Playwright form filling.
+
+## Phase 9: Employer portal ✅ (API)
+- ✅ Organization registration; automatic verification by work email on the company domain,
+  otherwise platform-admin review; no takeover of an already-managed organization.
+- ✅ Postings (draft → publish → close); publishing and applicants need verification.
+- ✅ Applicants: only applications delivered to that company, only what the student approved
+  sharing; review, interview, offer, reject; student accepts or declines; all notified.
+
+## Also done
+- ✅ Notifications API (inbox, unread count, read, per-kind preferences).
+- ✅ Student application tracking: list, detail with history, pipeline view, withdraw.
+
+## Not started
+- ⬜ Automatic company discovery from search / job APIs (needs an API key).
+- ⬜ University portal. ⬜ Interview preparation. ⬜ SIWES documentation workspace.
+- ⬜ Phase 10: frontend (React + TypeScript), then React Native.
+- ⬜ Phase 11: payments (Paystack/Flutterwave) and plan limits, admin operations dashboard,
+  email/push delivery of notifications, account deletion, NDPA compliance work.
+- ⬜ Phase 12: cloud file storage, deployment, end-to-end browser tests.
 
 ## Next engineering task
-Phase 5: the LLM provider layer with usage/cost tracking and spend limits, then the research
-agent (sources → opportunities with evidence levels) and the hybrid matcher. This is the first
-phase that needs an external account: an AI provider API key.
+The frontend (Phase 10): every endpoint a student and an employer need now exists, and nothing
+in it requires an external account. In parallel, connect a real AI provider and a real Google
+OAuth client and run the two "not yet run against" items above for real.

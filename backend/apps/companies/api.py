@@ -128,7 +128,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         return [{"state": l.state, "city": l.city} for l in opportunity.locations.all()]
 
     def get_skills(self, opportunity):
-        return [{"name": s.skill.name, "required": s.required} for s in opportunity.skills.all()]
+        return sorted(({"name": s.skill.name, "required": s.required} for s in opportunity.skills.all()), key=lambda s: s["name"])
 
 
 class OpportunityViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):

@@ -2,10 +2,15 @@
 
 AI-assisted SIWES / industrial training / internship placement platform.
 
-**Current state: backend only.** Accounts, student onboarding, document upload with background
-CV reading, company records with website research, and the durable agent-task engine are built
-and tested. There is no AI model, matching, application sending or frontend yet.
-See `docs/IMPLEMENTATION_PLAN.md` for exactly what is and is not done.
+**Current state: the backend works end to end; there is no frontend yet.** A verified employer
+can post a SIWES opening; a student can onboard, upload a CV, start the placement agent, close
+the app, come back to written applications, approve one, have it delivered with evidence, and
+be interviewed and offered a place. Everything is an API today (try it at `/api/v1/docs/`).
+
+Runs with no external accounts: matching is rule-based and letters use templates. Optional:
+an AI provider key (`LLM_*`) for evidence checks and better-worded emails, and a Google OAuth
+client (`GOOGLE_*`) so approved applications are sent from the student's Gmail. Neither
+integration has been run against the real service yet. See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run locally (Windows, no PostgreSQL or Redis needed)
 
@@ -58,6 +63,17 @@ stack by killing a worker mid-task (Linux/macOS).
 | GET/POST | `/api/v1/universities/?search=`, `/{id}/departments/` | institution lookup |
 | GET/POST/DELETE | `/api/v1/documents/`, `/{id}/download/`, `/{id}/text/` | private documents |
 | GET | `/api/v1/companies/`, `/api/v1/opportunities/` | browse with filters |
+| GET | `/api/v1/matches/` | ranked opportunities with score breakdown |
+| GET | `/api/v1/students/me/cv.pdf` | CV generated from the profile |
+| GET | `/api/v1/applications/`, `/{id}/`, `/pipeline/` | the student's applications and history |
+| POST | `/api/v1/applications/{id}/revise/`, `/withdraw/`, `/confirm-manual-submission/` | |
+| POST | `/api/v1/applications/{id}/offer/accept/`, `/offer/decline/` | |
+| GET/POST | `/api/v1/email/connect/`, `/accounts/`, `/accounts/{id}/disconnect/` | Gmail (send-only) |
+| GET/POST | `/api/v1/notifications/`, `/unread-count/`, `/{id}/read/`, `/read-all/`, `/preferences/` | |
+| GET/POST | `/api/v1/employers/organization/` | employer: register organization |
+| CRUD | `/api/v1/employers/opportunities/`, `/{id}/publish/`, `/{id}/close/` | employer: postings |
+| GET/POST | `/api/v1/employers/applicants/`, `/{id}/review/`, `/invite-to-interview/`, `/offer/`, `/reject/` | employer: applicants |
+| GET/POST | `/api/v1/admin/employers/`, `/{id}/verify/` | admin: verify employers |
 | POST | `/api/v1/companies/`, `/{id}/research/` | admin: add a company, read its website |
 | POST | `/api/v1/agents/tasks/` | start a task → 202 + id |
 | GET | `/api/v1/agents/tasks/`, `/{id}/` | own tasks, with steps and pending approvals |
@@ -65,8 +81,9 @@ stack by killing a worker mid-task (Linux/macOS).
 | GET | `/api/v1/approvals/?status=pending` | own approval requests |
 | POST | `/api/v1/approvals/{id}/approve/`, `/reject/` | |
 
-Workflows registered today: `documents.extract_cv` (started by a CV upload),
-`companies.research_website` (admin) and `system.selftest` (admin diagnostic).
+Workflows: `placement.find` (student), `applications.submit` (started per application),
+`documents.extract_cv` (started by a CV upload), `companies.research_website` (admin),
+`system.selftest` (admin diagnostic).
 
 ## Docs
 

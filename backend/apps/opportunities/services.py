@@ -1,0 +1,92 @@
+"""Turning research into opportunities, without ever claiming more than the sources show."""
+import re
+from typing import Literal
+
+from django.utils import timezone
+from pydantic import BaseModel
+
+from apps.ai_engine import llm
+from apps.companies.models import CompanyContact
+
+from .models import Opportunity, OpportunityLocation
+
+E = Opportunity.Evidence
+
+
+def ensure_speculative_opportunity(company):
+    """
+    A company we can write to but that has not advertised anything becomes one speculative
+    opportunity, labelled UNCONFIRMED ("potentially suitable; no confirmed availability").
+    Returns None when there is no public email to apply to.
+    """
+    contacts = list(company.contacts.filter(kind=CompanyContact.Kind.EMAIL).select_related("source"))
+    contact = next((c for c in contacts if c.purpose == "recruitment"), contacts[0] if contacts else None)
+    existing = company.opportunities.filter(posted_by__isnull=True, kind__in=[Opportunity.Kind.SPECULATIVE, Opportunity.Kind.SIWES, Opportunity.Kind.INTERNSHIP]).first()
+    if existing:
+        if contact and not existing.application_email:
+            existing.application_email, existing.application_method = contact.value, Opportunity.Method.EMAIL
+            existing.save(update_fields=["application_email", "application_method", "updated_at"])
+        return existing
+    if contact is None:
+        return None
+    opportunity = Opportunity.objects.create(
+        company=company, title=f"Placement application to {company.name}", kind=Opportunity.Kind.SPECULATIVE,
+        evidence_level=E.UNCONFIRMED, application_method=Opportunity.Method.EMAIL, application_email=contact.value,
+        source=contact.source, last_checked_at=timezone.now(),
+    )
+    for location in company.locations.all():
+        OpportunityLocation.objects.get_or_create(opportunity=opportunity, state=location.state, city=location.city)
+    return opportunity
+
+
+class EvidenceVerdict(BaseModel):
+    accepts_siwes: Literal["yes", "no", "unclear"]
+    accepts_interns: Literal["yes", "no", "unclear"]
+    invites_applications: Literal["yes", "no", "unclear"]
+    quote: str = ""
+
+
+_SYSTEM = (
+    "You read text from a company's own website and report only what it explicitly says about taking "
+    "SIWES / industrial-training students or interns. " + llm.DATA_RULE + " Answer 'yes' only when the text says so "
+    "outright, and copy the exact sentence that says it into `quote`, word for word. If nothing is explicit, "
+    "answer 'unclear' and leave quote empty. Reply as JSON with keys accepts_siwes, accepts_interns, "
+    "invites_applications (each yes/no/unclear) and quote."
+)
+_SIWES = re.compile(r"siwes|industrial\s+(training|attachment)|students?\s+industrial\s+work", re.I)
+_INTERN = re.compile(r"intern", re.I)
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def classify_evidence(company, opportunity, *, user=None, task=None):
+    """
+    Ask the model what the stored pages say, then accept its answer only if the sentence it
+    quotes really is in one of those pages and really mentions the thing claimed. Anything
+    less leaves the evidence level where it was. Returns the new level or None.
+    """
+    sources = [s for s in company.sources.all()[:6] if s.excerpt]
+    if not sources:
+        return None
+    prompt = "\n\n".join(llm.as_data(f"PAGE {i + 1}", s.excerpt[:3000]) for i, s in enumerate(sources))
+    verdict = llm.complete("evidence_classification", _SYSTEM, prompt, schema=EvidenceVerdict, user=user, task=task,
+                           input_summary={"company_id": str(company.pk)}).data
+    quote = _squash(verdict["quote"])
+    source = next((s for s in sources if len(quote) >= 20 and quote in _squash(s.excerpt)), None)
+    if source is None:
+        return None  # no verifiable quote: the claim is not accepted
+    if verdict["accepts_siwes"] == "yes" and _SIWES.search(quote):
+        level, kind = E.CONFIRMED_SIWES, Opportunity.Kind.SIWES
+    elif verdict["accepts_interns"] == "yes" and _INTERN.search(quote):
+        level, kind = E.CONFIRMED_INTERNSHIP, Opportunity.Kind.INTERNSHIP
+    elif verdict["invites_applications"] == "yes":
+        level, kind = E.SPECULATIVE_INVITED, Opportunity.Kind.SPECULATIVE
+    else:
+        return None
+    opportunity.evidence_level, opportunity.kind, opportunity.source = level, kind, source
+    opportunity.description = f'From {source.url}: "{verdict["quote"].strip()[:500]}"'
+    opportunity.last_checked_at = timezone.now()
+    opportunity.save(update_fields=["evidence_level", "kind", "source", "description", "last_checked_at", "updated_at"])
+    return level

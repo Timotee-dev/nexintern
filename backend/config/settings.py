@@ -6,6 +6,9 @@ NEXINTERN settings. Everything environment-specific comes from env vars
   production  NEXINTERN_ENV=production, or automatically on Render.
               Requires DJANGO_SECRET_KEY, DATABASE_URL, REDIS_URL, ALLOWED_HOSTS.
 """
+import base64
+import hashlib
+import json
 import os
 import sys
 from datetime import timedelta
@@ -181,6 +184,43 @@ FETCH_USER_AGENT = os.environ.get("FETCH_USER_AGENT", f"NexinternBot/0.1 (+{FRON
 FETCH_MAX_BYTES = 1_000_000
 FETCH_MIN_INTERVAL_SECONDS = float(os.environ.get("FETCH_MIN_INTERVAL_SECONDS", 2))
 FETCH_MAX_REDIRECTS = 4
+
+# --- AI provider (any OpenAI-compatible chat-completions endpoint) ---------------------
+# Leave LLM_API_KEY empty to run without AI: matching still works and letters use templates.
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_MODEL_SMALL = os.environ.get("LLM_MODEL_SMALL", "")  # classification, extraction
+LLM_MODEL_LARGE = os.environ.get("LLM_MODEL_LARGE", "") or LLM_MODEL_SMALL  # letters, reasoning
+LLM_JSON_MODE = env_bool("LLM_JSON_MODE", True)
+LLM_TIMEOUT_SECONDS = int(os.environ.get("LLM_TIMEOUT_SECONDS", 60))
+# USD per million tokens: {"model-name": [input, output]}. Unknown models use the default pair.
+LLM_PRICES = json.loads(os.environ.get("LLM_PRICES", "{}"))
+LLM_DEFAULT_PRICE = [float(os.environ.get("LLM_DEFAULT_PRICE_IN", 1.0)), float(os.environ.get("LLM_DEFAULT_PRICE_OUT", 4.0))]
+LLM_USER_DAILY_USD = float(os.environ.get("LLM_USER_DAILY_USD", 0.25))
+LLM_GLOBAL_DAILY_USD = float(os.environ.get("LLM_GLOBAL_DAILY_USD", 5))
+LLM_GLOBAL_MONTHLY_USD = float(os.environ.get("LLM_GLOBAL_MONTHLY_USD", 50))
+
+# --- Matching: points per factor (any numbers; the score is normalised to 0-100) --------
+MATCH_WEIGHTS = {"course": 25, "skills": 25, "location": 20, "evidence": 10, "duration": 10, "start_date": 5, "interests": 5}
+MATCH_WEIGHTS.update(json.loads(os.environ.get("MATCH_WEIGHTS", "{}")))
+
+# --- Placement agent ------------------------------------------------------------------
+PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 5))
+PLACEMENT_MAX_RESEARCH = int(os.environ.get("PLACEMENT_MAX_RESEARCH", 5))
+PLACEMENT_MIN_SCORE = float(os.environ.get("PLACEMENT_MIN_SCORE", 35))
+RESEARCH_FRESH_DAYS = int(os.environ.get("RESEARCH_FRESH_DAYS", 14))
+APPROVAL_VALID_DAYS = int(os.environ.get("APPROVAL_VALID_DAYS", 14))
+
+# --- Gmail (send-only scope) ------------------------------------------------------------
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.environ.get("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/v1/email/callback/")
+# Fernet key for OAuth tokens at rest. Required in production; dev derives one from SECRET_KEY.
+TOKEN_ENCRYPTION_KEY = os.environ.get("TOKEN_ENCRYPTION_KEY", "")
+if not TOKEN_ENCRYPTION_KEY:
+    if PRODUCTION and GOOGLE_CLIENT_ID:
+        raise ImproperlyConfigured("TOKEN_ENCRYPTION_KEY is required in production when Gmail is enabled")
+    TOKEN_ENCRYPTION_KEY = base64.urlsafe_b64encode(hashlib.sha256(SECRET_KEY.encode()).digest()).decode()
 
 # --- Celery / agent execution ------------------------------------------------
 REDIS_URL = os.environ.get("REDIS_URL", "")

@@ -1,0 +1,338 @@
+import base64
+import email
+import email.policy
+from unittest import mock
+
+import requests
+from django.test import override_settings
+from django.utils import timezone
+
+from apps.agents import engine
+from apps.agents.models import AgentApproval, AgentTask, TaskStatus
+from apps.applications import documents
+from apps.applications.models import Application, ApplicationSubmission
+from apps.applications.models import ApplicationStatus as S
+from apps.integrations import gmail
+from apps.integrations.models import EmailAccount
+from apps.opportunities import matching
+from apps.opportunities.models import Opportunity, OpportunityLocation, OpportunitySkill
+from apps.students.models import StudentDocument, StudentSkill
+from apps.students.services import get_or_create_skill
+
+from .base import PlacementBase, WorkerKilled
+
+APPS = "/api/v1/applications/"
+
+
+class FakeGmail:
+    """Stands in for Google's HTTP API: records what was sent, can be told to misbehave."""
+
+    def __init__(self):
+        self.sent, self.fail_with, self.status = [], None, 200
+
+    def post(self, url, **kwargs):
+        if url == gmail.SEND_URL:
+            if self.fail_with:
+                raise self.fail_with
+            if self.status == 200:
+                self.sent.append(email.message_from_bytes(base64.urlsafe_b64decode(kwargs["json"]["raw"]), policy=email.policy.default))
+            return mock.Mock(status_code=self.status, json=lambda: {"id": f"gm-{len(self.sent)}", "threadId": "t-1"})
+        return mock.Mock(status_code=200, json=lambda: {"access_token": "fresh", "expires_in": 3600})
+
+
+class MatchingTests(PlacementBase):
+    def opportunity(self, state="Lagos", **fields):
+        company = self.company(fields.pop("company", "Acme Technologies"), email=None)
+        defaults = {"title": "SIWES intern", "kind": "SIWES", "evidence_level": "CONFIRMED_SIWES"}
+        opportunity = Opportunity.objects.create(company=company, **{**defaults, **fields})
+        OpportunityLocation.objects.create(opportunity=opportunity, state=state)
+        return opportunity
+
+    def match(self, opportunity):
+        student = matching.StudentSnapshot.of(self.user.student_profile)
+        return matching.evaluate(student, Opportunity.objects.get(pk=opportunity.pk))
+
+    def test_score_is_the_sum_of_its_explained_parts(self):
+        opportunity = self.opportunity(eligible_courses=["Computer Science"], duration_months_min=3, duration_months_max=6)
+        OpportunitySkill.objects.create(opportunity=opportunity, skill=get_or_create_skill("Python"), required=True)
+        OpportunitySkill.objects.create(opportunity=opportunity, skill=get_or_create_skill("Docker"), required=True)
+        result = self.match(opportunity)
+        self.assertTrue(result.eligible)
+        total_weight = sum(f["weight"] for f in result.factors)
+        self.assertEqual(result.score, round(100 * sum(f["points"] for f in result.factors) / total_weight, 1))
+        by = {f["factor"]: f for f in result.factors}
+        self.assertEqual((by["course"]["value"], by["location"]["value"], by["duration"]["value"], by["skills"]["value"]), (1.0, 1.0, 1.0, 0.5))
+        self.assertEqual(result.missing_skills, ["Docker"])
+        self.assertTrue(all(f["reason"] for f in result.factors))
+        self.assertEqual(result.score, self.match(opportunity).score)  # same inputs, same score
+
+    def test_blockers_give_no_score_at_all(self):
+        wrong_course = self.match(self.opportunity(eligible_courses=["Nursing", "Medicine"]))
+        self.assertEqual((wrong_course.eligible, wrong_course.score), (False, None))
+        self.assertIn("Only open to", wrong_course.blockers[0])
+        graduates = self.match(self.opportunity(company="Grad Co", kind="GRADUATE_INTERNSHIP"))
+        self.assertFalse(graduates.eligible)
+        expired = self.match(self.opportunity(company="Late Co", deadline=timezone.localdate() - timezone.timedelta(days=1)))
+        self.assertFalse(expired.eligible)
+
+    def test_evidence_and_location_move_the_score(self):
+        confirmed = self.match(self.opportunity())
+        unconfirmed = self.match(self.opportunity(company="Maybe Co", kind="SPECULATIVE", evidence_level="UNCONFIRMED"))
+        home_state = self.match(self.opportunity(company="Home Co", state="Ondo"))
+        self.assertGreater(confirmed.score, unconfirmed.score)
+        self.assertEqual(confirmed.score, home_state.score)  # Ondo is also a preferred state
+        far = self.match(self.opportunity(company="Far Co", state="Kano"))
+        self.assertEqual((far.eligible, far.score), (False, None))  # outside the states the student asked for
+        self.assertIn("outside your preferred states", far.blockers[0])
+
+    def test_weights_are_configuration(self):
+        opportunity = self.opportunity(kind="SPECULATIVE", evidence_level="UNCONFIRMED")
+        with override_settings(MATCH_WEIGHTS={"location": 1}):
+            self.assertEqual(self.match(opportunity).score, 100.0)
+        with override_settings(MATCH_WEIGHTS={"evidence": 1}):
+            self.assertEqual(self.match(opportunity).score, 30.0)
+
+    def test_matches_endpoint_explains_and_can_show_ineligible(self):
+        self.opportunity()
+        self.opportunity(company="Nurses Co", eligible_courses=["Nursing"])
+        res = self.api.get("/api/v1/matches/")
+        self.assertEqual(res.data["count"], 1)
+        self.assertIn("factors", res.data["results"][0])
+        everything = self.api.get("/api/v1/matches/?all=true").data["results"]
+        self.assertEqual([r["eligible"] for r in everything], [True, False])
+
+
+class DocumentTests(PlacementBase):
+    def setUp(self):
+        super().setUp()
+        company = self.company()
+        self.opportunity = Opportunity.objects.create(company=company, title="Placement", kind="SPECULATIVE", evidence_level="UNCONFIRMED")
+        self.facts = documents.build_facts(self.user.student_profile)
+
+    def test_documents_contain_only_confirmed_facts(self):
+        profile = self.user.student_profile
+        StudentSkill.objects.create(student=profile, skill=get_or_create_skill("Kubernetes"), confirmed=False, source="CV_EXTRACTED")
+        facts = documents.build_facts(profile)
+        self.assertEqual(facts["skills"], ["Django", "Python"])
+        text = documents.template_email(facts, self.opportunity, ["CV"]) + documents.template_cover_letter(facts, self.opportunity)
+        for expected in ("Ada Obi", "300-level Computer Science student", "University of Medical Sciences, Ondo", "6-month SIWES",
+                         "March 2027", "Django and Python", "Campus voting platform", "Acme Technologies", "attached my CV"):
+            self.assertIn(expected, text)
+        self.assertNotIn("Kubernetes", text)
+        self.assertIn("may not have an advertised opening", text)  # honest about an unconfirmed company
+
+    def test_pdfs_are_real_pdfs(self):
+        self.assertTrue(documents.cv_pdf(self.facts).startswith(b"%PDF"))
+        self.assertTrue(documents.text_pdf("Dear Sir/Madam,\n\nHello <b>& goodbye").startswith(b"%PDF"))
+        cv = self.api.get("/api/v1/students/me/cv.pdf")
+        self.assertEqual((cv.status_code, cv["Content-Type"]), (200, "application/pdf"))
+
+    @override_settings(LLM_API_KEY="k", LLM_MODEL_SMALL="small", LLM_MODEL_LARGE="large")
+    def test_ai_draft_is_used_only_if_it_stays_within_the_facts(self):
+        get_or_create_skill("Kubernetes")
+        good = "Dear Hiring Team,\n\n" + "I am Ada Obi, a Computer Science student skilled in Python and Django. " * 3 + "\n\nYours faithfully,\nAda Obi"
+        invented = good.replace("Python and Django", "Python, Django and Kubernetes")
+        with mock.patch("apps.ai_engine.llm._call", return_value=(invented, 100, 80)):
+            text, generation = documents.write_email(self.facts, self.opportunity)
+        self.assertIsNone(generation)
+        self.assertNotIn("Kubernetes", text)  # fell back to the template
+        with mock.patch("apps.ai_engine.llm._call", return_value=(good, 100, 80)):
+            text, generation = documents.write_email(self.facts, self.opportunity, ["CV"])
+        self.assertEqual((text, generation.purpose), (good, "application_email"))
+
+
+class PlacementFlowTests(PlacementBase):
+    def setUp(self):
+        super().setUp()
+        self.acme = self.company()
+        self.gmail = FakeGmail()
+        self.enterContext(mock.patch.object(gmail.requests, "post", self.gmail.post))
+
+    def connect_mailbox(self):
+        return EmailAccount.objects.create(
+            user=self.user, provider="GMAIL", email_address="ada.obi@gmail.com", status="CONNECTED",
+            access_token_encrypted=gmail.encrypt("access"), refresh_token_encrypted=gmail.encrypt("refresh"),
+            token_expires_at=timezone.now() + timezone.timedelta(hours=1),
+        )
+
+    def application(self):
+        return Application.objects.get(student=self.user.student_profile)
+
+    def approval(self):
+        return AgentApproval.objects.get(application=self.application(), status="PENDING")
+
+    def test_incomplete_profile_stops_with_a_clear_message(self):
+        StudentDocument.objects.all().update(deleted_at=timezone.now())
+        task = self.find()
+        self.assertEqual(task.status, TaskStatus.FAILED)
+        self.assertIn("Still needed: cv", task.last_error)
+        self.assertEqual(Application.objects.count(), 0)
+
+    def test_nothing_suitable_is_reported_honestly(self):
+        self.acme.locations.all().delete()
+        self.acme.industry = "Banking"
+        self.acme.save()
+        self.company("Kano Mills", state="Kano", industry="Manufacturing")
+        task = self.find()
+        self.assertEqual(task.status, TaskStatus.COMPLETED)
+        self.assertEqual(task.result["awaiting_your_approval"], 0)
+        self.assertIn("No suitable opportunity", task.result["message"])
+
+    def test_find_prepares_applications_and_waits_for_the_student(self):
+        task = self.find(request_text="I need a six-month SIWES placement in Lagos or Ondo")
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        chosen = task.result["applications"][0]
+        self.assertEqual((chosen["company"], chosen["evidence"]), ("Acme Technologies", "Potentially suitable; no confirmed availability"))
+        application = self.application()
+        self.assertEqual(application.status, S.AWAITING_APPROVAL)
+        self.assertEqual(float(application.match_score), chosen["score"])
+        self.assertTrue(application.match_explanation["factors"])
+        self.assertEqual(self.gmail.sent, [])  # nothing leaves without approval
+
+        # The student can see exactly what would be sent, where, and what personal data goes with it.
+        payload = self.api.get(f"/api/v1/approvals/{self.approval().pk}/").data["payload"]
+        self.assertEqual((payload["destination"], payload["channel"], payload["send_from"]), ("hr@acme.com.ng", "MANUAL", "ada@example.com"))
+        self.assertIn("Ada Obi", payload["body"])
+        self.assertIn("SIWES placement application: Ada Obi", payload["subject"])
+        self.assertEqual([a["kind"] for a in payload["attachments"]], ["CV"])
+        self.assertIn("phone number", payload["personal_information_shared"])
+        self.assertTrue(payload["cover_letter"]["text"])
+
+        detail = self.api.get(f"{APPS}{application.pk}/").data
+        self.assertEqual(detail["pending_approval"], str(self.approval().pk))
+        self.assertEqual([e["to_status"] for e in detail["events"]], ["MATCHED", "DOCUMENTS_PREPARED", "AWAITING_APPROVAL"])
+        board = {c["column"]: len(c["applications"]) for c in self.api.get(f"{APPS}pipeline/").data["columns"]}
+        self.assertEqual(board["needs_you"], 1)
+
+    def test_running_the_search_again_does_not_duplicate_applications(self):
+        self.find()
+        self.find()
+        self.assertEqual(Application.objects.count(), 1)
+        self.assertEqual(AgentTask.objects.filter(workflow="applications.submit").count(), 1)
+        self.assertEqual(AgentApproval.objects.count(), 1)
+
+    def test_without_a_mailbox_the_student_sends_it_and_the_record_says_so(self):
+        self.find()
+        self.decide(self.approval())
+        application = self.application()
+        self.assertEqual(application.status, S.APPROVED)  # NOT submitted: the platform sent nothing
+        self.assertIn("Send this application yourself to hr@acme.com.ng", application.next_action)
+        self.assertEqual(ApplicationSubmission.objects.count(), 0)
+        done = self.api.post(f"{APPS}{application.pk}/confirm-manual-submission/")
+        self.assertEqual(done.data["status"], S.SUBMITTED)
+        submission = ApplicationSubmission.objects.get()
+        self.assertEqual((submission.channel, submission.evidence["basis"]), ("MANUAL", "student_statement"))
+
+    def test_manual_confirmation_requires_approval_first(self):
+        self.find()
+        res = self.api.post(f"{APPS}{self.application().pk}/confirm-manual-submission/")
+        self.assertEqual(res.status_code, 409)
+
+    def test_connected_mailbox_sends_exactly_what_was_approved(self):
+        self.connect_mailbox()
+        self.find()
+        approval = self.approval()
+        self.assertEqual((approval.payload["channel"], approval.payload["send_from"]), ("EMAIL", "ada.obi@gmail.com"))
+        tasks = self.decide(approval)
+        self.assertEqual(tasks[0].status, TaskStatus.COMPLETED, tasks[0].last_error)
+        message = self.gmail.sent[0]
+        self.assertEqual((message["To"], message["From"], message["Subject"]), ("hr@acme.com.ng", "ada.obi@gmail.com", approval.payload["subject"]))
+        parts = list(message.walk())
+        self.assertEqual(message.get_body(("plain",)).get_content().strip(), approval.payload["body"].strip())
+        self.assertEqual(sorted(p.get_filename() for p in parts if p.get_filename()), ["Cover letter.pdf", "cv.docx"])
+        application = self.application()
+        self.assertEqual(application.status, S.SUBMITTED)
+        submission = ApplicationSubmission.objects.get()
+        self.assertEqual((submission.status, submission.provider_reference, submission.approval_id), ("SENT", "gm-1", approval.pk))
+        self.assertEqual(submission.documents.count(), 2)
+        self.assertEqual(self.api.get(f"{APPS}?status=submitted").data["count"], 1)
+
+    def test_a_crash_after_sending_does_not_send_twice(self):
+        self.connect_mailbox()
+        self.find()
+        self.api.post(f"/api/v1/approvals/{self.approval().pk}/approve/")
+        task = AgentTask.objects.get(workflow="applications.submit")
+        with mock.patch("apps.applications.workflows.notify", side_effect=WorkerKilled()), self.assertRaises(WorkerKilled):
+            engine.run_task(task.pk, "worker-a")  # dies after Gmail accepted the message
+        self.assertEqual(len(self.gmail.sent), 1)
+        self.expire_lease(task)
+        self.assertEqual(engine.run_task(task.pk, "worker-b"), TaskStatus.COMPLETED)
+        self.assertEqual(len(self.gmail.sent), 1)
+        self.assertEqual(self.application().status, S.SUBMITTED)
+
+    def test_a_timeout_is_never_retried_blindly(self):
+        self.connect_mailbox()
+        self.find()
+        self.gmail.fail_with = requests.Timeout()
+        tasks = self.decide(self.approval())
+        self.assertEqual(tasks[0].status, TaskStatus.FAILED)
+        self.assertIn("may or may not have been sent", tasks[0].last_error)
+        self.assertEqual((self.application().status, ApplicationSubmission.objects.get().status), (S.FAILED, "FAILED"))
+        self.gmail.fail_with = None
+        engine.run_task(tasks[0].pk)
+        self.assertEqual(self.gmail.sent, [])
+
+    def test_gmail_outage_is_retried_and_then_sent_once(self):
+        self.connect_mailbox()
+        self.find()
+        self.gmail.status = 503
+        tasks = self.decide(self.approval())
+        self.assertEqual(tasks[0].status, TaskStatus.RETRYING)
+        self.gmail.status = 200
+        self.make_due(tasks[0])
+        self.assertEqual(engine.run_task(tasks[0].pk), TaskStatus.COMPLETED)
+        self.assertEqual(len(self.gmail.sent), 1)
+
+    def test_declining_sends_nothing(self):
+        self.connect_mailbox()
+        self.find()
+        tasks = self.decide(self.approval(), "reject")
+        self.assertEqual(tasks[0].result, {"submitted": False, "reason": "declined"})
+        self.assertEqual((self.application().status, self.gmail.sent), (S.DOCUMENTS_PREPARED, []))
+
+    def test_editing_voids_the_old_approval(self):
+        self.connect_mailbox()
+        self.find()
+        old = self.approval()
+        res = self.api.post(f"{APPS}{self.application().pk}/revise/", {"body": "Dear Hiring Team,\n\nA message I wrote myself.\n\nAda Obi"}, format="json")
+        self.assertEqual(res.status_code, 200, res.data)
+        old.refresh_from_db()
+        self.assertEqual(old.status, "EXPIRED")
+        self.assertEqual(self.api.post(f"/api/v1/approvals/{old.pk}/approve/").status_code, 409)
+        self.run_workflow("applications.submit")
+        new = self.approval()
+        self.assertIn("A message I wrote myself", new.payload["body"])
+        self.decide(new)
+        self.assertEqual(len(self.gmail.sent), 1)
+        self.assertIn("A message I wrote myself", self.gmail.sent[0].get_body(("plain",)).get_content())
+
+    def test_approval_lapses_if_an_approved_file_changes(self):
+        self.connect_mailbox()
+        self.find()
+        approval = self.approval()
+        StudentDocument.objects.filter(kind="CV").update(sha256="0" * 64)  # the CV is no longer the one that was approved
+        tasks = self.decide(approval)
+        self.assertEqual(tasks[0].status, TaskStatus.FAILED)
+        self.assertIn("approval no longer applies", tasks[0].last_error)
+        self.assertEqual(self.gmail.sent, [])
+
+    def test_withdraw_stops_everything(self):
+        self.connect_mailbox()
+        self.find()
+        approval = self.approval()
+        self.assertEqual(self.api.post(f"{APPS}{self.application().pk}/withdraw/").data["status"], S.WITHDRAWN)
+        self.assertEqual(self.api.post(f"/api/v1/approvals/{approval.pk}/approve/").status_code, 409)
+        self.run_workflow("applications.submit")
+        self.assertEqual(self.gmail.sent, [])
+        self.assertEqual(AgentTask.objects.get(workflow="applications.submit").status, TaskStatus.CANCELLED)
+
+    def test_applications_are_private(self):
+        self.find()
+        application = self.application()
+        _, other = self.onboard("bola@example.com")
+        self.assertEqual(other.get(APPS).data["count"], 0)
+        for response in (other.get(f"{APPS}{application.pk}/"), other.post(f"{APPS}{application.pk}/withdraw/"),
+                         other.post(f"{APPS}{application.pk}/revise/", {"body": "x"}, format="json")):
+            self.assertEqual(response.status_code, 404)
+        stolen = engine.create_task(other.handler._force_user, "applications.submit", {"application_id": str(application.pk)})
+        self.assertEqual(engine.run_task(stolen.pk), TaskStatus.FAILED)

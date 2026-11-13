@@ -15,6 +15,9 @@ class NotificationKind(models.TextChoices):
     OFFER = "OFFER"
     REJECTION = "REJECTION"
     FOLLOW_UP_RECOMMENDED = "FOLLOW_UP_RECOMMENDED"
+    ACTION_NEEDED = "ACTION_NEEDED"
+    NEW_APPLICANT = "NEW_APPLICANT"
+    SYSTEM_ALERT = "SYSTEM_ALERT"
 
 
 class Notification(BaseModel):

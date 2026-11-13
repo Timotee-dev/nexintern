@@ -1,6 +1,6 @@
 # NEXINTERN: Architecture Decisions
 
-Status: living document. Last updated after Phase 3 and the first half of Phase 4.
+Status: living document. Last updated after the backend loop was completed (Phases 3-9, with gaps listed in the plan).
 
 ## 1. Shape of the system
 
@@ -93,6 +93,27 @@ Matching and document generation will read confirmed data only.
 **D14. A keyword is not an opening.** Website research records "this page mentions SIWES" with
 the URL. Creating an opportunity, and choosing its evidence level, is a separate, later
 decision made from stored sources.
+
+**D15. No model produces a number or a fact.** Match scores come from fixed, weighted rules a
+student can read. Evidence levels move only on a quote verified against stored page text.
+Letters are assembled from confirmed profile facts; a model may rephrase but its draft is
+discarded if it mentions an unconfirmed skill. The product works with AI switched off.
+
+**D16. One application, one submission task.** `placement.find` ends by starting an
+`applications.submit` task per application. Each freezes the exact message, attachments (by
+hash), destination and sending address into the approval payload; approval of one application
+never covers another, and editing an application voids its pending approval.
+
+**D17. "Submitted" names its evidence.** Gmail: provider message id. On-platform: the
+application is in the verified employer's applicant list. Manual: the student's own statement,
+stored as such. A drafted or approved-but-unsent application stays APPROVED.
+
+**D18. Send-only Gmail first.** Sending needs one sensitive scope. Reading replies needs a
+restricted scope with a separate Google audit, so reply monitoring is a later, separate opt-in.
+
+**D19. Employers see what was shared, nothing else.** An employer reads an application through
+the approval payload behind its delivery, and can download a student file only if that exact
+file (by hash) was in that payload.
 
 ## 3. Deviations from the brief, and why
 

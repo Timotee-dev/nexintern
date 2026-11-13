@@ -11,6 +11,10 @@ v1 = [
     path("", include("apps.students.urls")),
     path("", include("apps.universities.urls")),
     path("", include("apps.companies.urls")),
+    path("", include("apps.applications.urls")),
+    path("", include("apps.employers.urls")),
+    path("", include("apps.notifications.urls")),
+    path("email/", include("apps.integrations.urls")),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
 ]

@@ -61,12 +61,11 @@ def _read(page) -> dict:
 
 
 def _store(company, page, source_type):
-    excerpt = page.text[:1000]
+    excerpt = page.text[:4000]
     services.add_source(company, page.url, source_type, title=page.title, excerpt=excerpt, content_hash=page.content_hash)
 
 
-def _home(ctx):
-    company = _company(ctx)
+def read_home(ctx, company) -> dict:
     page = _fetch(ctx, company.website)
     _store(company, page, CompanySource.SourceType.OFFICIAL_WEBSITE)
     site = services.domain_of(page.url)
@@ -81,10 +80,9 @@ def _home(ctx):
     return {"home": _read(page), "links": links[:MAX_PAGES]}
 
 
-def _pages(ctx):
-    company = _company(ctx)
+def read_pages(ctx, company, links) -> dict:
     pages, skipped = [], []
-    for url in ctx.outputs["home"]["links"]:
+    for url in links:
         ctx.heartbeat()
         try:
             page = _fetch(ctx, url)
@@ -97,9 +95,7 @@ def _pages(ctx):
     return {"pages": pages, "skipped": skipped}
 
 
-def _save(ctx):
-    company = _company(ctx)
-    pages = [ctx.outputs["home"]["home"], *(ctx.outputs.get("pages") or {}).get("pages", [])]
+def save_findings(company, pages, skipped) -> dict:
     contacts, mentions = [], {}
     for page in pages:
         source = CompanySource.objects.filter(company=company, url=page["url"]).first()
@@ -113,10 +109,30 @@ def _save(ctx):
     company.save(update_fields=["last_checked_at", "updated_at"])
     return {
         "pages_read": len(pages),
-        "pages_skipped": (ctx.outputs.get("pages") or {}).get("skipped", []),
+        "pages_skipped": skipped,
         "contacts_found": sorted(set(contacts)),
         "mentions": mentions,  # word -> pages that use it. Evidence to review, not confirmation of openings.
     }
+
+
+def research_site(ctx, company) -> dict:
+    """The whole read in one call, for workflows that research several companies in one step."""
+    home = read_home(ctx, company)
+    rest = read_pages(ctx, company, home["links"])
+    return save_findings(company, [home["home"], *rest["pages"]], rest["skipped"])
+
+
+def _home(ctx):
+    return read_home(ctx, _company(ctx))
+
+
+def _pages(ctx):
+    return read_pages(ctx, _company(ctx), ctx.outputs["home"]["links"])
+
+
+def _save(ctx):
+    rest = ctx.outputs.get("pages") or {}
+    return save_findings(_company(ctx), [ctx.outputs["home"]["home"], *rest.get("pages", [])], rest.get("skipped", []))
 
 
 register(Workflow(
