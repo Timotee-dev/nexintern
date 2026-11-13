@@ -1,0 +1,102 @@
+# NEXINTERN: Architecture Decisions
+
+Status: living document. Last updated at the end of Phase 2.
+
+## 1. Shape of the system
+
+```
+React web / React Native  ──HTTPS──▶  Django REST API  ──▶  PostgreSQL  (source of truth)
+   (control surface only)                 │                      ▲
+                                          │ "look at task X"     │ leases, checkpoints,
+                                          ▼                      │ approvals, action records
+                                        Redis  ──▶  Celery workers + beat
+                                                     (run the agent workflows)
+```
+
+The client never runs or keeps alive any agent work. It starts a task (gets an id back in the
+same request), and later reads state. Everything between those two moments happens on workers.
+
+## 2. Decisions
+
+**D1. PostgreSQL is the queue of record; Redis is only a hint.**
+A task is a row (`agent_tasks`). Redis carries "please look at task X" messages and nothing
+else. If Redis is flushed or a message is lost, a beat job (`agents.recover`, every 30 s) finds
+due tasks in the database and re-dispatches them. Consequence: Redis can be replaced or lost
+without losing work, and local development needs no Redis at all (`manage.py agent_worker`
+polls the database).
+
+**D2. Workers hold a lease; a dead worker's lease expires.**
+To run a task a worker writes `lease_owner` + `lease_expires_at` under a row lock and refreshes
+it at every step (and on `ctx.heartbeat()` inside long steps). Every state write is conditional
+on still owning the lease, so a worker that was merely slow cannot overwrite the worker that
+replaced it. This, not Celery's `acks_late`, is what makes a `kill -9` recoverable.
+
+**D3. Steps are checkpoints.**
+A workflow is an ordered list of named steps. A step's output is committed to `agent_steps`
+when it finishes; a resumed task skips completed steps and receives their outputs. Work is
+repeated only for the one step that was in flight.
+
+**D4. External side effects are recorded before and after, keyed for idempotency.**
+`ctx.action(kind, key, fn)` writes an `agent_actions` row (unique key) before calling out and
+the response after. On resume: succeeded → return the recorded response, don't call again;
+started-but-never-finished → the outcome is *unknown*, so ask a verifier (e.g. "is it in the
+Gmail Sent folder?") or stop for human review. It is never blindly repeated. A duplicate
+application email is worse than a paused task.
+
+**D5. Approval is a state, and it binds to exact content.**
+`ctx.require_approval(kind, payload)` parks the task as `WAITING_FOR_APPROVAL` (no worker is
+held). The approval stores the payload and its SHA-256. When the step re-runs after the
+decision, the payload it is about to execute must hash identically or the step refuses. Only
+the addressed user can decide; admins cannot approve for a student.
+
+**D6. An application's status can only move through `applications.services.transition()`.**
+It enforces the state graph and two hard guards: `SUBMITTING` requires an approved approval;
+`SUBMITTED` requires a submission record that a real channel accepted. A drafted email cannot
+be reported as a submitted application because the database will not accept the transition.
+
+**D7. Budgets are per task and finite.** Retry count, total executing time (waiting for a human
+does not count) and tool calls each have a ceiling stored on the task. Spending limits per
+user/day/global are added with the AI layer (Phase 5).
+
+**D8. LangGraph sits inside steps, not underneath them.** (Decided, not yet implemented.)
+The durability boundary is our own step table, which we can query, display to the student and
+reason about transactionally with the rest of the data. LangGraph will be used in Phase 5/7
+for what it is good at: the orchestrator's routing between specialist agents and tool-calling
+loops *within* a step, with its checkpointer pointed at PostgreSQL. Reason for not making
+LangGraph's checkpointer the system of record: approvals, action idempotency and application
+status must commit atomically with task state, in tables the API can serve directly.
+
+**D9. Roles are data; isolation is in the queryset.** One `users` table with a role. Every
+endpoint scopes its queryset to the caller (a student asking for someone else's task gets 404,
+not 403). Self-registration can only create STUDENT or EMPLOYER. University admins are bound
+to one institution through `university_admin_profiles`.
+
+**D10. Providers behind seams.** LLM, email, payments, file storage and search each get one
+interface with one implementation to start (Phases 5, 8, 11). Nothing provider-specific in
+models: e.g. `email_accounts.provider`, `payments.provider`.
+
+**D11. Evidence levels are stored, not inferred.** `opportunities.evidence_level` has the five
+levels from the spec (confirmed SIWES → unverified). The UI shows the stored level; nothing in
+the system may present a company as "accepting interns" above its recorded evidence.
+
+## 3. Deviations from the brief, and why
+
+| Brief | What was done | Why |
+|---|---|---|
+| PostgreSQL only | PostgreSQL in production (enforced at startup); SQLite allowed in dev | Lets the project run on a Windows laptop with zero services. The test suite passes on both. |
+| `AGENT_EXECUTIONS` = external actions | Split in two: `agent_executions` (one worker run of a task) and `agent_actions` (one external side effect) | They answer different questions ("which worker ran this?" vs "did this email go out?"). |
+| pytest implied | Django's test runner | One fewer dependency; `python manage.py test tests` works everywhere. |
+
+## 4. Open decisions that need the product owner
+
+1. **LLM provider and budget.** A multi-user SaaS needs a metered API key (not a personal
+   subscription login). Research + document generation per student costs real money per run;
+   the ₦1,500–₦5,000 tiers need to be checked against measured cost per placement task in Phase 5.
+2. **Hosting cost of persistence.** The non-negotiable requirement needs an always-on worker
+   process and Redis in addition to the web service. Confirm the Render plan covers a
+   background worker before launch.
+3. **Gmail access.** Reading replies requires Gmail scopes that Google classifies as
+   restricted; a public app must pass Google's verification before non-test users can connect.
+   Sending-only is far easier to get approved. This affects the Phase 8 timeline.
+4. **Plan limits.** The brief gives prices but not the per-plan limits (tasks, applications,
+   etc.). Needed before Phase 11.
