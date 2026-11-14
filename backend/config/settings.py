@@ -105,6 +105,10 @@ DATABASES = {
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=600, conn_health_checks=True
     )
 }
+if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    # Dev runs the web server and the agent worker as two processes on one SQLite file:
+    # wait for the other writer instead of failing with "database is locked".
+    DATABASES["default"]["OPTIONS"] = {"timeout": 30, "transaction_mode": "IMMEDIATE"}
 if PRODUCTION and DATABASES["default"]["ENGINE"].endswith("sqlite3"):
     raise ImproperlyConfigured("DATABASE_URL (PostgreSQL) is required in production")
 
@@ -171,7 +175,10 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = True
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "NEXINTERN <no-reply@nexintern.local>")
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+# Where the web app lives. Empty = the same address this API is served from (the built app is bundled).
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "").rstrip("/")
+TERMS_VERSION = os.environ.get("TERMS_VERSION", "2026-11")
+WEBAPP_DIR = BASE_DIR / "webapp"  # the web app: plain HTML/CSS/JS, served as-is (no build step)
 EMAIL_VERIFY_MAX_AGE_SECONDS = 3 * 24 * 3600
 PASSWORD_RESET_TIMEOUT = 3600  # Django setting: reset links live one hour
 
@@ -180,7 +187,7 @@ UPLOAD_MAX_BYTES = int(os.environ.get("UPLOAD_MAX_BYTES", 5 * 1024 * 1024))
 DATA_UPLOAD_MAX_MEMORY_SIZE = UPLOAD_MAX_BYTES + 1024 * 1024
 
 # --- Outbound fetching (company research) -----------------------------------------
-FETCH_USER_AGENT = os.environ.get("FETCH_USER_AGENT", f"NexinternBot/0.1 (+{FRONTEND_URL})")
+FETCH_USER_AGENT = os.environ.get("FETCH_USER_AGENT", f"NexinternBot/0.1 (+{FRONTEND_URL or 'https://nexintern.app'})")
 FETCH_MAX_BYTES = 1_000_000
 FETCH_MIN_INTERVAL_SECONDS = float(os.environ.get("FETCH_MIN_INTERVAL_SECONDS", 2))
 FETCH_MAX_REDIRECTS = 4

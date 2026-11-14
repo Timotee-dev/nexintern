@@ -7,7 +7,7 @@ from .base import BaseTest
 REGISTER = "/api/v1/auth/register/"
 LOGIN = "/api/v1/auth/login/"
 ME = "/api/v1/auth/me/"
-GOOD = {"email": "Ada@Example.com", "password": "correct-horse-battery", "full_name": "Ada Obi"}
+GOOD = {"email": "Ada@Example.com", "password": "correct-horse-battery", "full_name": "Ada Obi", "accept_terms": True}
 
 
 class AuthTests(BaseTest):

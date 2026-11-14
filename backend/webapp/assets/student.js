@@ -1,0 +1,352 @@
+import { api, post, list, download, session, h, go, link, form, toast, act, dialog, tag, empty, figure, words, fileKind, date, dateTime, status, evidence, page, STATES } from "./core.js";
+
+const MISSING = {
+  university: "your institution", course_of_study: "your course", academic_level: "your level", state_of_residence: "your state of residence",
+  "preference.duration_months": "how long a placement you need", "preference.expected_start_date": "when you can start",
+  "preference.preferred_states": "the states you can work in", skills: "at least one confirmed skill", cv: "your CV (upload it under Documents)",
+};
+const STEPS = {
+  check_profile: "Checking your profile", select_companies: "Choosing companies in your states and industries", research: "Reading company websites",
+  match: "Ranking opportunities for you", prepare: "Writing your applications", freeze: "Fixing exactly what will be sent", approve: "Waiting for your approval",
+  send: "Sending", extract_text: "Reading your CV", suggest_skills: "Looking for skills in your CV",
+};
+const WORKFLOWS = { "placement.find": "Placement search", "applications.submit": "Application", "documents.extract_cv": "CV reading" };
+const ACTIVE = ["QUEUED", "INITIALIZING", "RUNNING", "RETRYING"];
+
+// Refresh a page on a timer only while it is on screen.
+function poll(node, every, isLive) {
+  const timer = setInterval(() => {
+    if (!node.isConnected) return clearInterval(timer);
+    const typing = node.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (isLive() && !typing && !document.querySelector("dialog[open]")) node.reload();
+  }, every);
+}
+
+function approvalCard(approval, reload) {
+  const p = approval.payload;
+  return h("li", {}, h("div", { class: "spread" },
+    h("div", {}, h("b", {}, p.company?.name || "Application"), " ", evidence(p.opportunity?.evidence || ""), h("br"), h("small", {}, `Goes to ${p.destination || "the employer"}`)),
+    link(`/app/applications/${approval.application}`, "Read and decide", { class: "btn primary" })));
+}
+
+export function overview() {
+  return page(`Welcome, ${session.user.full_name.split(" ")[0]}`, async () => {
+    const [profile, approvals, board, tasks] = await Promise.all([api("/students/me/"), list("/approvals/?status=pending"), api("/applications/pipeline/"), api("/agents/tasks/")]);
+    const count = (name) => board.columns.find((c) => c.column === name)?.applications.length || 0;
+    const running = tasks.results.filter((t) => ACTIVE.includes(t.status) && t.workflow === "placement.find");
+    const setup = profile.missing.length ? h("div", { class: "sheet" }, h("h2", {}, "Finish setting up"),
+      h("p", {}, "The placement assistant needs these before it can work for you:"),
+      h("ul", {}, profile.missing.map((m) => h("li", {}, MISSING[m] || m))), link("/app/profile", "Complete your profile", { class: "btn primary" })) : null;
+    return [
+      setup,
+      approvals.length ? h("div", { class: "sheet" }, h("h2", {}, `${approvals.length} application${approvals.length > 1 ? "s" : ""} waiting for your decision`),
+        h("ul", { class: "list" }, approvals.map((a) => approvalCard(a)))) : null,
+      running.length ? h("div", { class: "notice" }, "Your placement search is running. You can close this page; it carries on. ", link("/app/assistant", "See progress")) : null,
+      h("div", { class: "figures" }, figure(count("needs_you"), "need your decision"), figure(count("sent"), "sent"), figure(count("interview"), "interviews"), figure(count("accepted"), "offers")),
+      !setup && !board.total && !running.length ? empty("No applications yet", "Start a placement search and NEXINTERN will prepare applications for you to review.",
+        link("/app/assistant", "Start a placement search", { class: "btn primary" })) : null,
+    ];
+  });
+}
+
+function taskCard(task, reload) {
+  const controls = [];
+  if (ACTIVE.includes(task.status)) controls.push(act("Pause", async () => { await post(`/agents/tasks/${task.id}/pause/`); reload(); }), act("Cancel", async () => { await post(`/agents/tasks/${task.id}/cancel/`); reload(); }, { class: "danger" }));
+  if (task.status === "PAUSED") controls.push(act("Resume", async () => { await post(`/agents/tasks/${task.id}/resume/`); reload(); }, { class: "primary" }));
+  const result = task.result || {};
+  return h("div", { class: "sheet" },
+    h("div", { class: "spread" }, h("h3", {}, WORKFLOWS[task.workflow] || task.workflow, " ", status(task.status)), h("small", {}, `Started ${dateTime(task.created_at)}`)),
+    h("ol", { class: "rail" }, task.steps.map((s) => h("li", { class: s.status === "COMPLETED" ? "done" : s.status === "FAILED" ? "bad" : s.status === "RUNNING" ? "now" : "" },
+      h("b", {}, STEPS[s.name] || words(s.name)), " ", h("small", {}, s.status === "COMPLETED" ? "done" : s.status === "RUNNING" ? "in progress" : words(s.status))))),
+    task.status === "QUEUED" && !task.steps.length ? h("p", { class: "muted" }, "Waiting for a worker to pick this up.") : null,
+    task.status === "RETRYING" ? h("p", { class: "muted" }, `A step hit a temporary problem and will be retried at ${dateTime(task.next_run_at)}.`) : null,
+    task.last_error && task.status === "FAILED" ? h("div", { class: "notice bad" }, task.last_error.replace(/^\w+: \w+: /, "")) : null,
+    result.message ? h("p", {}, result.message) : null,
+    result.applications?.length ? h("ul", { class: "list" }, result.applications.map((a) => h("li", {}, link(`/app/applications/${a.application_id}`, a.company), ` ${a.score}/100 `, evidence(a.evidence)))) : null,
+    result.suggested_skills?.length ? h("p", {}, `Skills found in your CV: ${result.suggested_skills.join(", ")}. `, link("/app/profile", "Confirm them")) : null,
+    controls.length ? h("div", { class: "row" }, controls) : null);
+}
+
+export function assistant() {
+  let live = false;
+  const node = page("Placement assistant", async (reload) => {
+    const [profile, tasks] = await Promise.all([api("/students/me/"), api("/agents/tasks/")]);
+    const shown = tasks.results.filter((t) => t.workflow !== "applications.submit");
+    live = shown.some((t) => ACTIVE.includes(t.status));
+    const blocked = profile.missing.length > 0;
+    const start = form([
+      { name: "request_text", label: "What placement do you need?", type: "textarea", rows: 3,
+        placeholder: "I need a six-month SIWES placement in Lagos or Ondo. I'm interested in software engineering.",
+        hint: "Your saved profile and preferences decide the search. This note is kept with the request." },
+      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 3, min: 1, max: 5 },
+    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: v }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
+    return [
+      blocked ? h("div", { class: "notice" }, "Finish your profile first: ", profile.missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : h("div", { class: "sheet" }, start),
+      h("p", { class: "muted" }, "Searches run on NEXINTERN's servers. Closing the app, logging out or losing signal does not stop them."),
+      shown.length ? shown.map((t) => taskCard(t, reload)) : empty("Nothing has run yet", "Your searches and their progress will appear here."),
+    ];
+  });
+  node.then((n) => poll(n, 4000, () => live));
+  return node;
+}
+
+function factorRows(explanation) {
+  return (explanation?.factors || []).map((f) => h("div", { class: "factor" }, h("span", {}, words(f.factor)), h("div", { class: "bar", title: `${f.points} of ${f.weight} points` }, h("i", { style: `width:${Math.round(f.value * 100)}%` })), h("span", {}, f.reason)));
+}
+
+export function matches() {
+  return page("Matches", async () => {
+    const data = await api("/matches/?all=true&limit=50");
+    if (!data.results.length) return empty("No opportunities to rank yet", "Matches appear as employers post openings and companies are added.");
+    const eligible = data.results.filter((m) => m.eligible), blocked = data.results.filter((m) => !m.eligible);
+    return [
+      eligible.map((m) => h("div", { class: "sheet" },
+        h("div", { class: "spread" }, h("div", {}, h("h3", {}, m.title), h("p", {}, m.company, " ", evidence(m.evidence))), h("div", { class: "score", title: "Out of 100" }, m.score)),
+        factorRows(m), m.missing_skills?.length ? h("p", { class: "muted" }, `Asks for skills you haven't listed: ${m.missing_skills.join(", ")}`) : null)),
+      eligible.length ? h("p", {}, link("/app/assistant", "Prepare applications for your best matches", { class: "btn primary" })) : null,
+      blocked.length ? h("div", { class: "sheet" }, h("h2", {}, "Not a match"), h("ul", { class: "list" }, blocked.map((m) => h("li", {}, h("b", {}, m.title), ` at ${m.company}`, h("br"), h("small", {}, m.blockers.join("; ")))))) : null,
+    ];
+  }, "Scores come from fixed rules, shown below each result. Nothing here is a guess.");
+}
+
+export function opportunities() {
+  const filters = { search: "", state: "", siwes: "" };
+  const node = page("Opportunities", async (reload) => {
+    const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+    const rows = await list(`/opportunities/?${query}`);
+    const control = (name, element) => { element.value = filters[name]; element.addEventListener("change", () => { filters[name] = element.value; reload(); }); return element; };
+    return [
+      h("div", { class: "sheet row" },
+        control("search", h("input", { type: "search", placeholder: "Search title or company", "aria-label": "Search", style: "flex:2;min-width:180px" })),
+        control("state", h("select", { "aria-label": "State", style: "flex:1;min-width:130px" }, h("option", { value: "" }, "Any state"), STATES.map((s) => h("option", {}, s)))),
+        control("siwes", h("select", { "aria-label": "Type", style: "flex:1;min-width:150px" }, h("option", { value: "" }, "All types"), h("option", { value: "true" }, "Confirmed SIWES only")))),
+      rows.length ? rows.map((o) => h("div", { class: "sheet" },
+        h("div", { class: "spread" }, h("h3", {}, o.title), evidence(o.evidence)),
+        h("p", {}, o.company_name, o.locations.length ? ` · ${o.locations.map((l) => [l.city, l.state].filter(Boolean).join(", ")).join("; ")}` : "", ` · ${words(o.work_mode)}`),
+        o.description ? h("p", {}, o.description) : null,
+        h("p", { class: "muted" }, [o.duration_months_min || o.duration_months_max ? `${o.duration_months_min || "?"}-${o.duration_months_max || "?"} months` : null,
+          o.deadline ? `Apply by ${date(o.deadline)}` : null, o.eligible_courses.length ? `Courses: ${o.eligible_courses.join(", ")}` : "Any course",
+          o.skills.length ? `Skills: ${o.skills.map((s) => s.name).join(", ")}` : null].filter(Boolean).join(" · ")),
+        o.source_url ? h("small", {}, "Source: ", h("a", { href: o.source_url, target: "_blank", rel: "noopener noreferrer" }, o.source_url)) : null))
+        : empty("Nothing matches these filters", "Try another state, or clear the search."),
+    ];
+  }, "Each listing shows how sure we are that the placement exists.");
+  return node;
+}
+
+export function applications() {
+  return page("Applications", async () => {
+    const board = await api("/applications/pipeline/");
+    if (!board.total) return empty("No applications yet", "Start a placement search and they will appear here as they are prepared.", link("/app/assistant", "Start a placement search", { class: "btn primary" }));
+    const titles = { preparing: "Being prepared", needs_you: "Needs you", sent: "Sent", interview: "Interview", accepted: "Offer", closed: "Closed" };
+    return h("div", { class: "board" }, board.columns.map((c) => h("section", {}, h("h3", {}, titles[c.column], h("span", {}, c.applications.length)),
+      c.applications.map((a) => link(`/app/applications/${a.id}`, [h("b", {}, a.company), h("small", {}, words(a.status)), a.next_action ? h("small", {}, h("br"), a.next_action) : null], { class: "card" })))));
+  });
+}
+
+function letter(p) {
+  return h("div", { class: "letter" }, h("header", {},
+    h("div", {}, h("span", {}, "To"), p.destination || ""), h("div", {}, h("span", {}, "From"), p.send_from || ""),
+    p.subject ? h("div", {}, h("span", {}, "Subject"), p.subject) : null,
+    h("div", {}, h("span", {}, "Attached"), [...(p.attachments || []).map((a) => `${fileKind(a.kind)} (${a.name})`), p.cover_letter ? "Cover letter (PDF)" : null].filter(Boolean).join(", ") || "Nothing")),
+  p.body);
+}
+
+const CHANNEL = {
+  PLATFORM: "Delivered straight to the employer's NEXINTERN account.",
+  EMAIL: "Sent from your connected Gmail address.",
+  MANUAL: "NEXINTERN cannot send this one for you. After you approve, send it yourself from your own email and confirm here.",
+};
+
+export function application(id) {
+  let live = false;
+  const node = page("Application", async (reload) => {
+    const app = await api(`/applications/${id}/`);
+    // Between a decision and the worker acting on it the record is about to change: keep it fresh.
+    live = !app.pending_approval && ["MATCHED", "DOCUMENTS_PREPARED", "AWAITING_APPROVAL", "SUBMITTING"].includes(app.status);
+    const approval = app.pending_approval ? await api(`/approvals/${app.pending_approval}/`) : null;
+    const email = app.documents.find((d) => d.kind === "EMAIL_BODY"), cover = app.documents.find((d) => d.kind === "COVER_LETTER");
+    const decide = (verb, label, props) => act(label, async () => { await post(`/approvals/${approval.id}/${verb}/`); toast(verb === "approve" ? "Approved. Sending now." : "Declined. Nothing was sent."); setTimeout(reload, 1500); }, props);
+    const revise = () => {
+      const [first, ...rest] = (email?.content || "").split("\n");
+      const subject = first.toLowerCase().startsWith("subject:") ? first.slice(8).trim() : "";
+      const body = subject ? rest.join("\n").replace(/^\n+/, "") : email?.content || "";
+      const box = dialog("Edit this application", form([{ name: "subject", label: "Subject", value: subject }, { name: "body", label: "Message", type: "textarea", rows: 12, value: body },
+        { name: "cover_letter", label: "Cover letter", type: "textarea", rows: 10, value: cover?.content || "" }],
+      async (v) => { await post(`/applications/${id}/revise/`, v); box.close(); toast("Saved. The new version needs your approval."); setTimeout(reload, 1500); }, "Save changes"));
+    };
+    const sections = [link("/app/applications", "← All applications", { class: "back" }),
+      h("div", { class: "spread" }, h("div", {}, h("h2", {}, app.company), h("p", {}, app.opportunity_title, " ", evidence(app.evidence))), status(app.status)),
+      app.next_action ? h("div", { class: "notice" }, app.next_action) : null];
+
+    if (approval) {
+      const p = approval.payload;
+      sections.push(h("div", { class: "sheet" }, h("h2", {}, "Review before it is sent"), h("p", {}, CHANNEL[p.channel] || ""), letter(p),
+        p.cover_letter ? h("details", {}, h("summary", {}, "Cover letter"), h("div", { class: "letter", style: "margin-top:.6rem" }, p.cover_letter.text)) : null,
+        h("p", { class: "muted" }, `Shared with ${p.company.name}: ${p.personal_information_shared.join(", ")}.`),
+        h("div", { class: "row" }, decide("approve", p.channel === "MANUAL" ? "Approve this version" : "Approve and send", { class: "primary" }), h("button", { type: "button", onclick: revise }, "Edit"), decide("reject", "Don't send"))));
+    } else if (app.status === "APPROVED") {
+      sections.push(h("div", { class: "sheet" }, h("h2", {}, "Send it yourself, then confirm"), h("p", {}, "Copy the message below into your own email, attach your CV and the cover letter, and send it. Then confirm here so it is tracked."),
+        email ? h("div", { class: "letter" }, email.content) : null,
+        h("div", { class: "row" }, cover ? act("Download cover letter (PDF)", () => download(`/applications/${id}/documents/${cover.id}/pdf/`, "cover-letter.pdf")) : null,
+          act("I have sent it", async () => { await post(`/applications/${id}/confirm-manual-submission/`); toast("Recorded as sent by you."); reload(); }, { class: "primary" }))));
+    } else if (email) {
+      sections.push(h("div", { class: "sheet" }, h("h2", {}, "Your application"), h("div", { class: "letter" }, email.content),
+        h("div", { class: "row" }, cover ? act("Cover letter (PDF)", () => download(`/applications/${id}/documents/${cover.id}/pdf/`, "cover-letter.pdf")) : null,
+          ["DOCUMENTS_PREPARED", "FAILED"].includes(app.status) ? h("button", { type: "button", onclick: revise }, "Edit and resubmit") : null)));
+    }
+    if (app.offer) sections.push(h("div", { class: "sheet" }, h("h2", {}, "Offer"), h("p", {}, `${app.company} offered you a placement`, app.offer.start_date ? ` starting ${date(app.offer.start_date)}` : "", ". ", status(app.offer.status === "EXTENDED" ? "AWAITING_APPROVAL" : app.offer.status)),
+      app.offer.status === "EXTENDED" ? h("div", { class: "row" }, act("Accept offer", async () => { await post(`/applications/${id}/offer/accept/`); toast("Offer accepted."); reload(); }, { class: "primary" }),
+        act("Decline", async () => { await post(`/applications/${id}/offer/decline/`); reload(); })) : null));
+    if (app.interviews.length) sections.push(h("div", { class: "sheet" }, h("h2", {}, "Interviews"), h("ul", { class: "list" }, app.interviews.map((i) => h("li", {}, h("b", {}, dateTime(i.scheduled_at)), ` · ${words(i.mode)}`, i.location ? ` · ${i.location}` : "", i.notes ? h("p", {}, i.notes) : null)))));
+    if (app.submissions.length) sections.push(h("div", { class: "sheet" }, h("h2", {}, "Proof of sending"), h("ul", { class: "list" }, app.submissions.map((s) => h("li", {}, status(s.status), ` ${words(s.channel)} to ${s.destination}`, h("br"),
+      h("small", {}, s.channel === "MANUAL" ? "You told us you sent this yourself; NEXINTERN did not send it." : s.channel === "EMAIL" ? `Gmail message ${s.provider_reference}` : s.channel === "PLATFORM" ? "In the employer's applicant list on NEXINTERN." : "", s.completed_at ? ` · ${dateTime(s.completed_at)}` : "", s.error ? ` · ${s.error}` : ""))))));
+    if (app.match_explanation) sections.push(h("div", { class: "sheet" }, h("div", { class: "spread" }, h("h2", {}, "Why this was chosen"), h("div", { class: "score", title: "Out of 100" }, Number(app.match_score))), factorRows(app.match_explanation)));
+    const who = { STUDENT: "you", EMPLOYER: "the employer", AGENT: "NEXINTERN", ADMIN: "an administrator", SYSTEM: "the system" };
+    sections.push(h("div", { class: "sheet" }, h("h2", {}, "History"), h("ol", { class: "rail" }, app.events.map((e) => h("li", { class: "done" }, h("b", {}, words(e.to_status)), ` by ${who[e.actor_type] || "NEXINTERN"}`, h("br"), h("small", {}, dateTime(e.created_at), e.note ? ` · ${e.note}` : ""))))));
+    if (!["WITHDRAWN", "REJECTED"].includes(app.status)) sections.push(act("Withdraw this application", async () => { if (confirm("Withdraw this application?")) { await post(`/applications/${id}/withdraw/`); reload(); } }, { class: "danger" }));
+    return sections;
+  });
+  node.then((n) => poll(n, 3000, () => live));
+  return node;
+}
+
+const KINDS = [["CV", "CV"], ["SIWES_LETTER", "SIWES introduction letter"], ["STUDENT_ID", "Student ID"], ["TRANSCRIPT", "Transcript"], ["ACCEPTANCE_LETTER", "Acceptance letter"], ["OTHER", "Other"]];
+export function documents() {
+  let live = false;
+  const node = page("Documents", async (reload) => {
+    const rows = await list("/documents/");
+    live = rows.some((d) => d.extraction_status === "PENDING");
+    const upload = form([{ name: "kind", label: "What is it?", type: "select", options: KINDS }, { name: "file", label: "File", type: "file", required: true, accept: ".pdf,.docx,.png,.jpg,.jpeg", hint: "PDF, DOCX, PNG or JPG, up to 5 MB. A CV must be PDF or DOCX." }],
+      async (v) => { const data = new FormData(); data.append("kind", v.kind); data.append("file", v.file); const made = await api("/documents/", { method: "POST", form: data });
+        toast(made.extraction_task ? "Uploaded. Your CV is being read for skills." : "Uploaded."); reload(); }, "Upload");
+    const reading = { PENDING: tag("Being read", "wait"), DONE: tag("Read", "good"), FAILED: tag("Could not be read", "bad") };
+    return [h("div", { class: "sheet" }, h("h2", {}, "Upload a document"), upload),
+      rows.length ? h("div", { class: "sheet" }, h("ul", { class: "list" }, rows.map((d) => h("li", {}, h("div", { class: "spread" },
+        h("div", {}, h("b", {}, fileKind(d.kind)), " ", reading[d.extraction_status] || null, h("br"), h("small", {}, `${d.original_name} · ${Math.ceil(d.size_bytes / 1024)} KB · ${date(d.created_at)}`)),
+        h("div", { class: "row" }, act("Download", () => download(`/documents/${d.id}/download/`, d.original_name)),
+          act("Delete", async () => { if (confirm(`Delete ${d.original_name}? The file is removed permanently.`)) { await api(`/documents/${d.id}/`, { method: "DELETE" }); reload(); } }, { class: "danger" }))))))) : empty("No documents yet", "Upload your CV and SIWES introduction letter to get started."),
+      h("div", { class: "sheet" }, h("h2", {}, "CV from your profile"), h("p", {}, "A plain CV built only from the details and skills you have confirmed."), act("Download CV (PDF)", () => download("/students/me/cv.pdf", "cv.pdf")))];
+  }, "Private to you. An employer sees a file only when you approve sending it with an application.");
+  node.then((n) => poll(n, 5000, () => live));
+  return node;
+}
+
+export function profile() {
+  return page("Profile", async (reload) => {
+    const [me, skills, experiences, tasks] = await Promise.all([api("/students/me/"), api("/students/me/skills/"), api("/students/me/experiences/"), api("/agents/tasks/")]);
+    const reading = tasks.results.some((t) => t.workflow === "documents.extract_cv" && ACTIVE.includes(t.status));
+    const pref = me.preference;
+    const search = h("input", { type: "search", placeholder: "Type to search institutions", "aria-label": "Search institutions" });
+    const pick = h("select", { "aria-label": "Institution" }, h("option", { value: me.university || "" }, me.university_name || "Not set"));
+    search.addEventListener("input", async () => {
+      if (search.value.length < 2) return;
+      const found = await list(`/universities/?search=${encodeURIComponent(search.value)}`);
+      pick.replaceChildren(...found.map((u) => h("option", { value: u.id }, u.name)), h("option", { value: "" }, found.length ? "(none of these)" : "No match: add it below"));
+    });
+    const addSchool = act("My institution isn't listed", () => { const name = prompt("Full name of your institution"); if (name) return post("/universities/", { name }).then((u) => { pick.replaceChildren(h("option", { value: u.id }, u.name)); toast("Added. Save your profile to keep it."); }); }, { class: "quiet" });
+    const states = h("select", { multiple: true, size: 6, "aria-label": "Preferred states" }, STATES.map((s) => h("option", { selected: pref.preferred_states.includes(s) }, s)));
+    const details = form([
+      { name: "course_of_study", label: "Course of study", value: me.course_of_study, required: true },
+      { name: "academic_level", label: "Level", value: me.academic_level, placeholder: "300, ND2, HND1…" },
+      { name: "matric_number", label: "Matric number", value: me.matric_number },
+      { name: "state_of_residence", label: "State of residence", type: "select", options: ["", ...STATES], value: me.state_of_residence },
+      { name: "placement_type", label: "Placement type", type: "select", options: [["SIWES", "SIWES / industrial training"], ["INTERNSHIP", "General internship"], ["GRADUATE", "Graduate internship"]], value: pref.placement_type },
+      { name: "duration_months", label: "Duration (months)", type: "number", value: pref.duration_months, min: 1, max: 24 },
+      { name: "expected_start_date", label: "Start date", type: "date", value: pref.expected_start_date || "" },
+      { name: "preferred_industries", label: "Industries you want", value: pref.preferred_industries.join(", "), hint: "Separate with commas" },
+      { name: "interests", label: "Interests", type: "textarea", rows: 2, value: me.interests },
+      { name: "remote_ok", label: "I can take a remote placement", type: "checkbox", value: pref.remote_ok },
+    ], async (v) => {
+      const body = { course_of_study: v.course_of_study, academic_level: v.academic_level, matric_number: v.matric_number, state_of_residence: v.state_of_residence, interests: v.interests,
+        preference: { placement_type: v.placement_type, duration_months: v.duration_months, expected_start_date: v.expected_start_date || null, remote_ok: v.remote_ok,
+          preferred_states: [...states.selectedOptions].map((o) => o.value), preferred_industries: v.preferred_industries.split(",").map((s) => s.trim()).filter(Boolean) } };
+      if (pick.value) body.university = pick.value;
+      await api("/students/me/", { method: "PATCH", body }); toast("Profile saved."); reload();
+    }, "Save profile");
+    const suggested = skills.filter((s) => !s.confirmed), confirmed = skills.filter((s) => s.confirmed);
+    const skillForm = form([{ name: "name", label: "Add a skill", required: true, placeholder: "Python" }], async (v) => { await post("/students/me/skills/", v); reload(); }, "Add");
+    const expForm = form([{ name: "kind", label: "Type", type: "select", options: [["PROJECT", "Project"], ["CERTIFICATION", "Certification"], ["EXPERIENCE", "Work experience"]] },
+      { name: "title", label: "Title", required: true }, { name: "organization", label: "Organisation" }, { name: "description", label: "What you did", type: "textarea", rows: 2 }],
+    async (v) => { await post("/students/me/experiences/", v); reload(); }, "Add");
+    return [
+      reading ? h("div", { class: "notice" }, "Your CV is still being read. Skills found in it will appear here. ", act("Check again", reload, { class: "quiet" })) : null,
+      me.missing.length ? h("div", { class: "notice" }, "Still needed: ", me.missing.map((m) => MISSING[m] || m).join(", "), ".") : h("div", { class: "notice good" }, "Your profile has everything the placement assistant needs."),
+      h("div", { class: "sheet" }, h("h2", {}, "Institution"), h("div", { class: "grid2" }, h("div", { class: "field" }, search), h("div", { class: "field" }, pick)), addSchool),
+      h("div", { class: "sheet" }, h("h2", {}, "Studies and placement"), h("div", { class: "field" }, h("label", {}, "States you can work in"), states, h("div", { class: "hint" }, "Hold Ctrl (or tap) to choose more than one. Placements elsewhere are not suggested.")), details),
+      h("div", { class: "sheet" }, h("h2", {}, "Skills"),
+        suggested.length ? h("div", { class: "notice" }, h("b", {}, "Found in your CV. Confirm the ones that are true:"), h("div", { class: "row", style: "margin-top:.5rem" }, suggested.map((s) => h("span", { class: "row" },
+          act(`✓ ${s.name}`, async () => { await post(`/students/me/skills/${s.id}/confirm/`); reload(); }), act("✕", async () => { await api(`/students/me/skills/${s.id}/`, { method: "DELETE" }); reload(); }, { class: "quiet", "aria-label": `Remove ${s.name}` }))))) : null,
+        h("div", { class: "row", style: "margin-bottom:.8rem" }, confirmed.length ? confirmed.map((s) => h("span", { class: "tag good" }, s.name, " ", h("button", { class: "quiet", type: "button", style: "padding:0 .2rem", "aria-label": `Remove ${s.name}`,
+          onclick: async () => { await api(`/students/me/skills/${s.id}/`, { method: "DELETE" }); reload(); } }, "✕"))) : h("small", {}, "No confirmed skills yet.")), skillForm),
+      h("div", { class: "sheet" }, h("h2", {}, "Projects, certifications and experience"), h("p", { class: "muted" }, "Only what you list here can appear in your applications."),
+        experiences.length ? h("ul", { class: "list", style: "margin-bottom:1rem" }, experiences.map((e) => h("li", {}, h("div", { class: "spread" }, h("div", {}, h("b", {}, e.title), " ", tag(words(e.kind)), e.organization ? h("small", {}, ` · ${e.organization}`) : null, e.description ? h("p", {}, e.description) : null),
+          act("Remove", async () => { await api(`/students/me/experiences/${e.id}/`, { method: "DELETE" }); reload(); }, { class: "quiet" }))))) : null, expForm),
+    ];
+  });
+}
+
+export function siwes() {
+  return page("SIWES workspace", async (reload) => {
+    const [space, outline, defence] = await Promise.all([api("/siwes/"), api("/siwes/report-outline/"), api("/siwes/defence-questions/")]);
+    const entry = form([{ name: "week", label: "Week", type: "number", required: true, min: 1, max: 60, value: (space.logbook.weeks.at(-1)?.week) || 1 }, { name: "date", label: "Date", type: "date", required: true, value: new Date().toISOString().slice(0, 10) },
+      { name: "activities", label: "What you did", type: "textarea", required: true, rows: 3 }, { name: "skills_learned", label: "Skills or tools learned", placeholder: "Separate with commas" },
+      { name: "challenges", label: "Challenges", type: "textarea", rows: 2 }], async (v) => { await post("/siwes/logbook/", v); toast("Entry added."); reload(); }, "Add entry");
+    return [
+      h("div", { class: "sheet" }, h("h2", {}, "Checklist"), h("ol", { class: "rail" }, space.checklist.map((c) => h("li", { class: c.done ? "done" : "" }, h("b", {}, c.item), h("br"), h("small", {}, c.how))))),
+      h("div", { class: "sheet" }, h("h2", {}, "Logbook"), h("ul", {}, space.guidance.map((g) => h("li", {}, g))), entry),
+      space.logbook.weeks.map((w) => h("div", { class: "sheet" }, h("h3", {}, `Week ${w.week}`), h("ul", { class: "list" }, w.entries.map((e) => h("li", {}, h("div", { class: "spread" },
+        h("div", {}, h("b", {}, date(e.date)), h("p", {}, e.activities), e.skills_learned ? h("small", {}, `Learned: ${e.skills_learned}`) : null, e.challenges ? h("small", {}, h("br"), `Challenge: ${e.challenges}`) : null),
+        act("Delete", async () => { if (confirm("Delete this entry?")) { await api(`/siwes/logbook/${e.id}/`, { method: "DELETE" }); reload(); } }, { class: "quiet" }))))))),
+      h("div", { class: "sheet" }, h("h2", {}, "Technical report outline"), h("p", { class: "muted" }, outline.note),
+        outline.chapters.map((c) => { const m = c.your_material || {};
+          return h("details", {}, h("summary", {}, h("b", {}, c.title)), h("p", {}, c.what_goes_here),
+            m.company ? h("p", {}, `Company: ${m.company}`) : null,
+            m.from_your_logbook?.length ? h("ul", {}, m.from_your_logbook.map((x) => h("li", {}, `Week ${x.week}: ${x.activities}`))) : null,
+            m.skills_you_recorded?.length ? h("p", {}, `Skills you recorded: ${m.skills_you_recorded.join(", ")}`) : null,
+            m.challenges_you_recorded?.length ? h("ul", {}, m.challenges_you_recorded.map((x) => h("li", {}, `Week ${x.week}: ${x.challenge}`))) : null); }),
+        h("h3", { style: "margin-top:1rem" }, "Presentation outline"), h("ol", {}, outline.presentation_outline.map((s) => h("li", {}, s)))),
+      h("div", { class: "sheet" }, h("h2", {}, "Defence practice"), defence.note ? h("p", { class: "muted" }, defence.note) : null,
+        defence.from_your_logbook.length ? [h("h3", {}, "About your own work"), h("ol", {}, defence.from_your_logbook.map((q) => h("li", {}, q.question)))] : null,
+        h("h3", {}, "Questions most panels ask"), h("ol", {}, defence.general.map((q) => h("li", {}, q)))),
+    ];
+  }, "Everything here is built from what you record. NEXINTERN never writes activities or signatures for you.");
+}
+
+export function notifications() {
+  return page("Notifications", async (reload) => {
+    const rows = await list("/notifications/");
+    if (!rows.length) return empty("Nothing yet", "Approvals, replies, interviews and offers will show up here.");
+    const target = (n) => n.data?.application_id ? (session.user.role === "EMPLOYER" ? `/employer/applicants/${n.data.application_id}` : `/app/applications/${n.data.application_id}`) : n.data?.task_id && session.user.role === "STUDENT" ? "/app/assistant" : null;
+    return [rows.some((n) => !n.read_at) ? act("Mark all as read", async () => { await post("/notifications/read-all/"); reload(); }) : null,
+      h("div", { class: "sheet" }, h("ul", { class: "list" }, rows.map((n) => h("li", {}, n.read_at ? null : tag("New", "info"), " ", target(n) ? link(target(n), h("b", {}, n.title)) : h("b", {}, n.title),
+        n.body ? h("p", {}, n.body) : null, h("small", {}, dateTime(n.created_at))))))];
+  });
+}
+
+export function settings() {
+  return page("Settings", async (reload) => {
+    const user = await api("/auth/me/");
+    const isStudent = user.role === "STUDENT";
+    const [accounts, prefs] = await Promise.all([isStudent ? api("/email/accounts/") : [], api("/notifications/preferences/")]);
+    const flag = new URLSearchParams(location.search);
+    const account = form([{ name: "full_name", label: "Full name", value: user.full_name, required: true }, { name: "phone", label: "Phone number", value: user.phone }],
+      async (v) => { session.user = await api("/auth/me/", { method: "PATCH", body: v }); toast("Saved."); }, "Save");
+    const remove = () => { const box = dialog("Delete your account", form([{ name: "password", label: "Enter your password to confirm", type: "password", required: true }],
+      async (v) => { await post("/auth/me/delete/", v); box.close(); session.store.clear(); session.user = null; toast("Your account and personal data have been deleted."); go("/"); }, "Delete everything")); };
+    return [
+      flag.get("connected") ? h("div", { class: "notice good" }, "Gmail connected. Approved applications will be sent from that address.") : null,
+      flag.get("error") ? h("div", { class: "notice bad" }, "Gmail was not connected. Try again, and allow the permission to send email.") : null,
+      h("div", { class: "sheet" }, h("h2", {}, "Account"), h("p", { class: "muted" }, user.email, user.email_verified_at ? " (confirmed)" : " (not confirmed yet)"), account),
+      isStudent ? h("div", { class: "sheet" }, h("h2", {}, "Send applications from your Gmail"),
+        h("p", {}, "NEXINTERN asks Google only for permission to send messages you approve. It cannot read your inbox and never sees your password."),
+        accounts.length ? h("ul", { class: "list" }, accounts.map((a) => h("li", {}, h("div", { class: "spread" }, h("div", {}, h("b", {}, a.email_address), " ", status(a.status === "CONNECTED" ? "COMPLETED" : "FAILED")),
+          act("Disconnect", async () => { await post(`/email/accounts/${a.id}/disconnect/`); toast("Disconnected and access revoked."); reload(); }))))) :
+          act("Connect Gmail", async () => { try { location.href = (await api("/email/connect/")).authorization_url; } catch (e) { if (e.status === 503) toast("Gmail sending is not switched on for this site yet. You can still send applications yourself.", true); else throw e; } }, { class: "primary" })) : null,
+      h("div", { class: "sheet" }, h("h2", {}, "Notifications"), h("p", { class: "muted" }, "Choose what appears in your notifications."),
+        prefs.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.in_app, onchange: (e) => api("/notifications/preferences/", { method: "PUT", body: [{ kind: p.kind, in_app: e.target.checked, email: p.email, push: p.push }] }).catch((x) => toast(x.message, true)) }), p.label))),
+      h("div", { class: "sheet" }, h("h2", {}, "Your data"), h("p", {}, "Download everything NEXINTERN holds about you, or delete your account. Deleting removes your profile, documents and applications and cannot be undone."),
+        h("div", { class: "row" }, act("Download my data", () => download("/auth/me/export/", "nexintern-my-data.json")), h("button", { class: "danger", type: "button", onclick: remove }, "Delete my account"))),
+    ];
+  });
+}

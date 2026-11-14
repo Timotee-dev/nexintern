@@ -51,3 +51,10 @@ class HealthView(APIView):
                 checks["redis"] = "error"
         healthy = "error" not in checks.values()
         return Response({"status": "ok" if healthy else "degraded", "checks": checks}, status=200 if healthy else 503)
+
+
+def frontend_url(request=None) -> str:
+    """Base URL for links in emails and OAuth redirects."""
+    if settings.FRONTEND_URL:
+        return settings.FRONTEND_URL
+    return request.build_absolute_uri("/").rstrip("/") if request is not None else ""

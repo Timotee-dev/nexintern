@@ -2,15 +2,16 @@
 
 AI-assisted SIWES / industrial training / internship placement platform.
 
-**Current state: the backend works end to end; there is no frontend yet.** A verified employer
-can post a SIWES opening; a student can onboard, upload a CV, start the placement agent, close
-the app, come back to written applications, approve one, have it delivered with evidence, and
-be interviewed and offered a place. Everything is an API today (try it at `/api/v1/docs/`).
+**Current state: a working web app on a working backend.** Open the site root and you get the
+product: students onboard, upload a CV, start the placement assistant, review and approve each
+application, and track it to an offer; employers post openings and manage applicants;
+institutions follow their students' placements; admins run the platform.
 
-Runs with no external accounts: matching is rule-based and letters use templates. Optional:
-an AI provider key (`LLM_*`) for evidence checks and better-worded emails, and a Google OAuth
-client (`GOOGLE_*`) so approved applications are sent from the student's Gmail. Neither
-integration has been run against the real service yet. See `docs/IMPLEMENTATION_PLAN.md`.
+It runs with no external accounts (rule-based matching, template letters). Optional keys switch
+on AI wording and evidence checks (`LLM_*`), Gmail sending (`GOOGLE_*`) and real emails
+(`BREVO_API_KEY`); none of those three has been run against the live service yet.
+Not built: payments, reply monitoring, automatic company discovery, mobile app, deployment.
+See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run locally (Windows, no PostgreSQL or Redis needed)
 
@@ -31,7 +32,9 @@ cd backend
 python manage.py agent_worker
 ```
 
-API docs: http://127.0.0.1:8000/api/v1/docs/ · Admin: http://127.0.0.1:8000/admin/
+Web app: http://127.0.0.1:8000/ · API docs: http://127.0.0.1:8000/api/v1/docs/ · Django admin: http://127.0.0.1:8000/admin/
+
+The account from `createsuperuser` signs in to the web app as the platform admin.
 
 ## Run like production
 

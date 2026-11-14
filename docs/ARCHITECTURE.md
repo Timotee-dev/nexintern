@@ -115,6 +115,12 @@ restricted scope with a separate Google audit, so reply monitoring is a later, s
 the approval payload behind its delivery, and can download a student file only if that exact
 file (by hash) was in that payload.
 
+**D20. The web app is plain HTML, CSS and JavaScript served by Django.** One origin, no build
+step, no Node on the developer's machine. ES modules, a small `h()` helper and a router;
+every value from the API is written as a text node, never as HTML. The brief asked for React
+and TypeScript; this was chosen instead at the owner's request to match the stack he already
+maintains. The API is unchanged, so a React or React Native client can be added later.
+
 ## 3. Deviations from the brief, and why
 
 | Brief | What was done | Why |

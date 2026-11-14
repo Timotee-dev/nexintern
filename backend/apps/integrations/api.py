@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.agents.engine import PermanentError, RetryableError
 from apps.audit.models import record as audit
+from apps.common.api import frontend_url
 
 from . import gmail
 from .models import EmailAccount
@@ -45,7 +46,7 @@ class CallbackView(APIView):
     authentication_classes = []
 
     def get(self, request):
-        target = f"{settings.FRONTEND_URL}/settings/email"
+        target = f"{frontend_url(request)}/app/settings"
         try:
             user = User.objects.get(pk=gmail.user_id_from_state(request.query_params.get("state", "")), is_active=True)
         except (signing.BadSignature, User.DoesNotExist, KeyError):

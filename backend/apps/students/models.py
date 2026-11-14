@@ -124,3 +124,19 @@ class StudentPreference(BaseModel):
 
     class Meta(BaseModel.Meta):
         db_table = "student_preferences"
+
+
+class LogbookEntry(BaseModel):
+    """One day (or week) of the student's own account of their industrial training. Never generated."""
+
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="logbook_entries")
+    week = models.PositiveSmallIntegerField()
+    date = models.DateField()
+    activities = models.TextField()
+    skills_learned = models.CharField(max_length=500, blank=True)
+    challenges = models.TextField(blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "logbook_entries"
+        ordering = ["week", "date", "created_at"]
+        indexes = [models.Index(fields=["student", "week"])]

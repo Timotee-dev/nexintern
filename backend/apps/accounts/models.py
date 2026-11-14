@@ -54,3 +54,16 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     @property
     def is_platform_admin(self):
         return self.role in ADMIN_ROLES
+
+
+class Consent(BaseModel):
+    """What a person agreed to, which version, and when. Withdrawal is recorded, not deleted."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="consents")
+    kind = models.CharField(max_length=40)  # "terms_and_privacy", "university_visibility", ...
+    version = models.CharField(max_length=20)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "consents"
+        indexes = [models.Index(fields=["user", "kind"])]

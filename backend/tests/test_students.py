@@ -21,7 +21,7 @@ from .base import BaseTest
 
 ME = "/api/v1/students/me/"
 DOCS = "/api/v1/documents/"
-GOOD = {"email": "ada@example.com", "password": "correct-horse-battery", "full_name": "Ada Obi"}
+GOOD = {"email": "ada@example.com", "password": "correct-horse-battery", "full_name": "Ada Obi", "accept_terms": True}
 
 CV_TEXT = [
     "Ada Obi - 300 level Computer Science, University of Medical Sciences, Ondo",

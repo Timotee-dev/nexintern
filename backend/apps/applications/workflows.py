@@ -225,7 +225,7 @@ def _freeze(ctx):
         "cover_letter": {"id": str(cover.pk), "version": cover.version, "sha256": cover.sha256, "text": cover.content} if cover else None,
         "attachments": attachments,
         "personal_information_shared": ["full name", "email address", "phone number", "institution", "course and level",
-                                        "skills and projects in the message"] + [f"your {a['kind'].replace('_', ' ').lower()} file" for a in attachments],
+                                        "skills and projects in the message"] + [{"CV": "your CV", "SIWES_LETTER": "your SIWES introduction letter"}.get(a["kind"], "an attached file") for a in attachments],
     }
     move(application, S.AWAITING_APPROVAL)
     return payload

@@ -16,11 +16,12 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.audit.models import record as audit
+from apps.common.api import frontend_url
 from apps.common.mail import send_mail
 from apps.employers.models import EmployerProfile
 from apps.students.models import StudentPreference, StudentProfile
 
-from .models import SELF_REGISTER_ROLES, Role, User
+from .models import SELF_REGISTER_ROLES, Consent, Role, User
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -36,6 +37,12 @@ class RegisterSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=200)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=sorted(SELF_REGISTER_ROLES), default=Role.STUDENT)
+    accept_terms = serializers.BooleanField(write_only=True)
+
+    def validate_accept_terms(self, value):
+        if not value:
+            raise serializers.ValidationError("You must accept the terms and privacy notice to create an account.")
+        return value
 
     def validate_email(self, value):
         value = value.lower()
@@ -52,6 +59,7 @@ class RegisterSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, data):
+        data.pop("accept_terms")
         user = User.objects.create_user(**data)
         if user.role == Role.STUDENT:
             profile = StudentProfile.objects.create(user=user)
@@ -71,7 +79,8 @@ class RegisterView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        send_verification_email(user)
+        send_verification_email(user, request)
+        Consent.objects.create(user=user, kind="terms_and_privacy", version=settings.TERMS_VERSION)
         audit("auth.register", actor=user, target=user, request=request, role=user.role)
         refresh = RefreshToken.for_user(user)
         return Response(
@@ -106,12 +115,12 @@ class MeView(generics.RetrieveUpdateAPIView):
 VERIFY_SALT = "nexintern.email-verify"
 
 
-def send_verification_email(user):
+def send_verification_email(user, request=None):
     token = signing.dumps({"uid": str(user.pk), "email": user.email}, salt=VERIFY_SALT)
     return send_mail(
         user.email, "Confirm your NEXINTERN email",
         f"Hello {user.full_name},\n\nConfirm your email address by opening this link:\n"
-        f"{settings.FRONTEND_URL}/verify-email?token={token}\n\nThe link expires in 3 days. "
+        f"{frontend_url(request)}/verify-email?token={token}\n\nThe link expires in 3 days. "
         "If you did not create a NEXINTERN account, ignore this message.",
     )
 
@@ -122,7 +131,7 @@ class VerifyEmailRequestView(APIView):
     def post(self, request):
         if request.user.email_verified_at:
             return Response({"detail": "Email already verified."})
-        send_verification_email(request.user)
+        send_verification_email(request.user, request)
         return Response({"detail": "Verification email sent."})
 
 
@@ -169,7 +178,7 @@ class PasswordResetRequestView(APIView):
             send_mail(
                 user.email, "Reset your NEXINTERN password",
                 f"Hello {user.full_name},\n\nReset your password here (valid for one hour):\n"
-                f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}\n\n"
+                f"{frontend_url(request)}/reset-password?uid={uid}&token={token}\n\n"
                 "If you did not ask for this, ignore this message; your password is unchanged.",
             )
             audit("auth.password_reset_requested", actor=user, target=user, request=request)
@@ -206,3 +215,35 @@ class PasswordResetConfirmView(APIView):
         user.save(update_fields=["password", "updated_at"])
         audit("auth.password_reset", actor=user, target=user, request=request)
         return Response({"detail": "Password changed. You can now sign in."})
+
+
+# --- your data: export and deletion ---------------------------------------------
+class DataExportView(APIView):
+    """Everything the platform holds about the caller, as JSON."""
+
+    def get(self, request):
+        from .privacy import export_user
+
+        audit("privacy.export", actor=request.user, target=request.user, request=request)
+        response = Response(export_user(request.user))
+        response["Content-Disposition"] = 'attachment; filename="nexintern-my-data.json"'
+        return response
+
+
+class DeleteAccountSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
+class DeleteAccountView(APIView):
+    throttle_scope = "auth"
+
+    def post(self, request):
+        from .privacy import delete_account
+
+        data = DeleteAccountSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        if not request.user.check_password(data.validated_data["password"]):
+            raise serializers.ValidationError({"password": "Incorrect password."})
+        audit("privacy.delete_account", actor=request.user, target=request.user, request=request)
+        delete_account(request.user)
+        return Response({"detail": "Your account and personal data have been deleted."})

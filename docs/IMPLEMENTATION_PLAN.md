@@ -5,7 +5,7 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started.
 
 ## Phase 1: Architecture and repository structure ✅
 - Architecture decisions (`docs/ARCHITECTURE.md`), this plan, database design (`docs/DATABASE.md`).
-- Repository: `backend/` (Django), `docs/`, `scripts/`. `frontend/`, `mobile/`, `infrastructure/`
+- Repository: `backend/` (Django), `docs/`, `scripts/`. `mobile/`, `infrastructure/`
   are created in the phase that fills them, not before.
 
 ## Phase 2: Database and backend foundation ✅
@@ -109,15 +109,49 @@ Built now because every later phase runs on it.
 - ✅ Notifications API (inbox, unread count, read, per-kind preferences).
 - ✅ Student application tracking: list, detail with history, pipeline view, withdraw.
 
+## Phase 10: Web app ✅
+- ✅ Plain HTML, CSS and JavaScript in `backend/webapp/`, served by Django at the site root.
+  No Node, no build step. Screens for every role:
+  - Student: overview, placement assistant with live task progress, matches with score
+    breakdown, opportunities, applications board and detail (read the letter, approve, edit,
+    decline, confirm sending, accept or decline an offer, history, proof of sending),
+    documents, profile and skills, SIWES workspace, notifications, settings.
+  - Employer: organisation, postings, applicants (shortlist, interview, offer, not selected).
+  - Institution: placement overview, students, verify placement, CSV export.
+  - Platform admin: operations, verification, agent tasks, companies, audit log.
+  - Public: landing, sign-up, sign-in, email confirmation, password reset.
+- ✅ Walked through end to end in a headless browser for all four roles
+  (`scripts/browser_walkthrough.py`), desktop and phone width.
+- ⬜ Interview preparation screen (no backend for it yet). ⬜ React Native mobile app.
+
+## Institution portal ✅
+- ✅ An institution administrator (created by a platform admin, sets their own password by
+  email link) sees only their own institution: counts by placement state and department,
+  student list with filters, CSV export, opening an uploaded acceptance letter, verifying a
+  placement. They do not see CVs, messages or which companies a student applied to.
+
+## SIWES workspace ✅
+- ✅ Checklist, logbook entries by week, a technical-report outline and defence practice
+  questions, all built only from the student's own entries. No model, nothing invented.
+
+## Admin operations ✅
+- ✅ Overview (people, companies, applications, placements, task and queue health, AI spend,
+  mailboxes), employer and institution verification, failed tasks with safe retry (refused
+  when an outside action has an unknown outcome), companies, audit log.
+
+## Privacy ✅
+- ✅ Consent recorded at sign-up, download of everything held about you, account deletion
+  (password-confirmed) that removes files and personal data and stops running work.
+- ⬜ A written privacy policy and terms, and a retention schedule: these need a lawyer's
+  wording, not code.
+
 ## Not started
 - ⬜ Automatic company discovery from search / job APIs (needs an API key).
-- ⬜ University portal. ⬜ Interview preparation. ⬜ SIWES documentation workspace.
-- ⬜ Phase 10: frontend (React + TypeScript), then React Native.
-- ⬜ Phase 11: payments (Paystack/Flutterwave) and plan limits, admin operations dashboard,
-  email/push delivery of notifications, account deletion, NDPA compliance work.
-- ⬜ Phase 12: cloud file storage, deployment, end-to-end browser tests.
+- ⬜ Interview preparation. ⬜ Reply monitoring and follow-ups. ⬜ Web-form filling.
+- ⬜ Payments (Paystack/Flutterwave) and plan limits. ⬜ Email/push delivery of notifications.
+- ⬜ React Native app. ⬜ Scanned-CV reading. ⬜ pgvector, LangGraph.
+- ⬜ Phase 12: cloud file storage, deployment.
 
 ## Next engineering task
-The frontend (Phase 10): every endpoint a student and an employer need now exists, and nothing
-in it requires an external account. In parallel, connect a real AI provider and a real Google
-OAuth client and run the two "not yet run against" items above for real.
+Deployment (Phase 12), then the integrations that need accounts: an AI provider key, a Google
+OAuth client, Brevo, Paystack. Each is already wired behind an environment variable.
