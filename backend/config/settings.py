@@ -212,8 +212,15 @@ MATCH_WEIGHTS = {"course": 25, "skills": 25, "location": 20, "evidence": 10, "du
 MATCH_WEIGHTS.update(json.loads(os.environ.get("MATCH_WEIGHTS", "{}")))
 
 # --- Placement agent ------------------------------------------------------------------
+# --- Web discovery (finding companies the platform does not know yet) -----------------
+# SEARCH_PROVIDER: "tavily", "serper" or "brave", with that provider's API key. Empty = off.
+SEARCH_PROVIDER = os.environ.get("SEARCH_PROVIDER", "").lower()
+SEARCH_API_KEY = os.environ.get("SEARCH_API_KEY", "")
+SEARCH_DAILY_LIMIT = int(os.environ.get("SEARCH_DAILY_LIMIT", 100))  # searches per day, all students together
+DISCOVERY_MAX_QUERIES = int(os.environ.get("DISCOVERY_MAX_QUERIES", 4))  # per placement search
+DISCOVERY_MAX_COMPANIES = int(os.environ.get("DISCOVERY_MAX_COMPANIES", 6))  # new companies per placement search
 PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 5))
-PLACEMENT_MAX_RESEARCH = int(os.environ.get("PLACEMENT_MAX_RESEARCH", 5))
+PLACEMENT_MAX_RESEARCH = int(os.environ.get("PLACEMENT_MAX_RESEARCH", 8))
 PLACEMENT_MIN_SCORE = float(os.environ.get("PLACEMENT_MIN_SCORE", 35))
 RESEARCH_FRESH_DAYS = int(os.environ.get("RESEARCH_FRESH_DAYS", 14))
 APPROVAL_VALID_DAYS = int(os.environ.get("APPROVAL_VALID_DAYS", 14))

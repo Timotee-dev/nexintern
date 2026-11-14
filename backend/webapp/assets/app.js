@@ -79,17 +79,15 @@ function landing() {
   return publicPage(
     h("section", { class: "hero" },
       h("div", {}, h("h1", {}, "Your SIWES applications, written and tracked for you."),
-        h("p", {}, "Tell NEXINTERN what placement you need. It finds matching companies, writes each application from your own profile, and sends only the ones you approve."),
-        h("div", { class: "row" }, link("/register", "Create a student account", { class: "btn primary" }), link("/register?role=EMPLOYER", "I'm recruiting interns", { class: "btn" }))),
+        h("p", {}, "Tell NEXINTERN what placement you need. It goes out and finds organisations that fit your profile, writes each application for you, and sends only the ones you approve."),
+        h("div", { class: "row" }, link("/register", "Create a student account", { class: "btn primary" }), link("/login", "Sign in", { class: "btn" }))),
       sample),
     h("ol", { class: "steps" },
       h("li", {}, h("h3", {}, "Set up your profile"), h("p", {}, "Your school, course, skills and where you can work. Upload your CV and SIWES letter once.")),
-      h("li", {}, h("h3", {}, "Start the search and close the app"), h("p", {}, "The work runs on our servers. You don't need to keep your phone on or stay online.")),
+      h("li", {}, h("h3", {}, "Start the search and close the app"), h("p", {}, "NEXINTERN looks for organisations that fit your course and state. It runs on our servers, so your phone can be off.")),
       h("li", {}, h("h3", {}, "Read each letter, then approve"), h("p", {}, "You see the company, the address it goes to and every attachment. Nothing is sent without your yes.")),
       h("li", {}, h("h3", {}, "Follow every application"), h("p", {}, "Sent, under review, interview, offer. Each step is recorded with how we know."))),
-    h("section", { class: "others" },
-      h("div", { class: "sheet" }, h("h2", {}, "For employers"), h("p", {}, "Post SIWES and internship openings, receive applications from matching students, and manage interviews and offers in one place."), link("/register?role=EMPLOYER", "Register your organisation")),
-      h("div", { class: "sheet" }, h("h2", {}, "For institutions"), h("p", {}, "See which of your students have secured placements, verify acceptance letters and export reports. Accounts are created by NEXINTERN on request."))));
+    h("p", { class: "muted", style: "margin-top:3rem" }, "NEXINTERN searches the web for organisations in your field and state, reads their own websites, and tells you plainly how sure it is that each one takes students."));
 }
 
 const narrow = (title, ...content) => publicPage(h("div", { class: "narrow" }, h("h1", {}, title), content));
@@ -120,7 +118,7 @@ function register() {
       { name: "accept_terms", label: "I agree to the terms and to NEXINTERN storing my details to arrange placements.", type: "checkbox", required: true }],
     async (v) => signedIn(await api("/auth/register/", { method: "POST", body: { ...v, role }, anonymous: true })), "Create account"),
     h("p", { style: "margin-top:1rem" }, "Already have an account? ", link("/login", "Sign in"), h("br"),
-      role === "EMPLOYER" ? link("/register", "I'm a student instead") : link("/register?role=EMPLOYER", "I'm an employer instead")));
+      role === "EMPLOYER" ? link("/register", "I'm a student instead") : null));
 }
 
 function forgot() {

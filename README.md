@@ -7,10 +7,14 @@ product: students onboard, upload a CV, start the placement assistant, review an
 application, and track it to an offer; employers post openings and manage applicants;
 institutions follow their students' placements; admins run the platform.
 
-It runs with no external accounts (rule-based matching, template letters). Optional keys switch
+The placement assistant searches the web for organisations that fit the student's profile,
+reads their websites and prepares applications. That needs one key: `SEARCH_PROVIDER` and
+`SEARCH_API_KEY` (Tavily, Serper or Brave). Without it, it only considers companies already listed.
+
+Everything else runs with no external accounts (rule-based matching, template letters). Optional keys switch
 on AI wording and evidence checks (`LLM_*`), Gmail sending (`GOOGLE_*`) and real emails
 (`BREVO_API_KEY`); none of those three has been run against the live service yet.
-Not built: payments, reply monitoring, automatic company discovery, mobile app, deployment.
+Not built: payments, reply monitoring, mobile app, deployment.
 See `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run locally (Windows, no PostgreSQL or Redis needed)

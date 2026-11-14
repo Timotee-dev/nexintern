@@ -6,7 +6,7 @@ const MISSING = {
   "preference.preferred_states": "the states you can work in", skills: "at least one confirmed skill", cv: "your CV (upload it under Documents)",
 };
 const STEPS = {
-  check_profile: "Checking your profile", select_companies: "Choosing companies in your states and industries", research: "Reading company websites",
+  check_profile: "Checking your profile", discover: "Searching the web for organisations", select_companies: "Listing organisations to look at", research: "Reading company websites",
   match: "Ranking opportunities for you", prepare: "Writing your applications", freeze: "Fixing exactly what will be sent", approve: "Waiting for your approval",
   send: "Sending", extract_text: "Reading your CV", suggest_skills: "Looking for skills in your CV",
 };
@@ -63,6 +63,11 @@ function taskCard(task, reload) {
     task.last_error && task.status === "FAILED" ? h("div", { class: "notice bad" }, task.last_error.replace(/^\w+: \w+: /, "")) : null,
     result.message ? h("p", {}, result.message) : null,
     result.applications?.length ? h("ul", { class: "list" }, result.applications.map((a) => h("li", {}, link(`/app/applications/${a.application_id}`, a.company), ` ${a.score}/100 `, evidence(a.evidence)))) : null,
+    result.search ? h("details", {}, h("summary", {}, "What the search did"),
+      h("p", {}, result.search.web_search_used ? `Searched the web and found ${result.search.organisations_found.length} organisation website(s). Read ${result.search.websites_read.length} of them.`
+        : "Web search is not switched on yet, so only organisations already listed were considered."),
+      result.search.organisations_found.length ? h("ul", {}, result.search.organisations_found.map((o) => h("li", {}, o.company, " ", h("small", {}, o.website)))) : null,
+      result.search.set_aside.length ? [h("p", { class: "muted" }, "Not used:"), h("ul", {}, result.search.set_aside.map((x) => h("li", {}, h("b", {}, x.company), ` ${x.reason}`)))] : null) : null,
     result.suggested_skills?.length ? h("p", {}, `Skills found in your CV: ${result.suggested_skills.join(", ")}. `, link("/app/profile", "Confirm them")) : null,
     controls.length ? h("div", { class: "row" }, controls) : null);
 }

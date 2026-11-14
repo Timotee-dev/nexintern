@@ -121,6 +121,13 @@ every value from the API is written as a text node, never as HTML. The brief ask
 and TypeScript; this was chosen instead at the owner's request to match the stack he already
 maintains. The API is unchanged, so a React or React Native client can be added later.
 
+**D21. The agent finds the organisations; nobody has to list them.** Discovery is the first
+step of every placement search. Search results are untrusted leads: filtered by fixed rules,
+then judged on the organisation's own pages, then labelled with the evidence actually found.
+A company that only a web search vouches for carries that provenance (`company_verifications`,
+method `web_search`) and passes an "is this an employer" gate that admin-added and
+employer-registered companies skip. Employer self-registration remains but is not the supply.
+
 ## 3. Deviations from the brief, and why
 
 | Brief | What was done | Why |

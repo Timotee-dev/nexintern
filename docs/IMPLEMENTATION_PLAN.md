@@ -109,6 +109,24 @@ Built now because every later phase runs on it.
 - ✅ Notifications API (inbox, unread count, read, per-kind preferences).
 - ✅ Student application tracking: list, detail with history, pipeline view, withdraw.
 
+## Web discovery ✅ (built; not yet run against a live search provider)
+The product's main path: the student starts a search and the agent goes out and finds
+organisations itself. No employer or admin has to add anything.
+- ✅ `placement.find` now starts with a web search built only from the student's profile
+  (field, states, placement type), through Tavily, Serper or Brave (`SEARCH_PROVIDER`).
+- ✅ A search result is only a lead. Job boards, news sites, schools, social pages and
+  "how to" articles are set aside before anything is fetched or stored.
+- ✅ Each remaining organisation's own website is read (same safe fetcher). It is used only if
+  its pages show careers / internship / SIWES information or a recruitment mailbox, and it
+  publishes a contact address. With AI on, the model must also agree it is an organisation
+  and not a publisher.
+- ✅ What is found is labelled "Potentially suitable; no confirmed availability" unless a
+  sentence on its own site says it takes students. A state is recorded only if its pages name it.
+- ✅ Searches are cached for a day and capped (per search, and per day across all students).
+  The task result lists what was searched, what was read and what was set aside, and why.
+- ✅ Without a search key the search says so and uses companies already listed.
+- The employer portal still exists but is no longer advertised on the site.
+
 ## Phase 10: Web app ✅
 - ✅ Plain HTML, CSS and JavaScript in `backend/webapp/`, served by Django at the site root.
   No Node, no build step. Screens for every role:
@@ -146,7 +164,6 @@ Built now because every later phase runs on it.
   wording, not code.
 
 ## Not started
-- ⬜ Automatic company discovery from search / job APIs (needs an API key).
 - ⬜ Interview preparation. ⬜ Reply monitoring and follow-ups. ⬜ Web-form filling.
 - ⬜ Payments (Paystack/Flutterwave) and plan limits. ⬜ Email/push delivery of notifications.
 - ⬜ React Native app. ⬜ Scanned-CV reading. ⬜ pgvector, LangGraph.

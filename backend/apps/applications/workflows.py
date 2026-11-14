@@ -1,9 +1,10 @@
 """
 The two product workflows.
 
-placement.find        The student's "find me a placement" request: check the profile, pick
-                      companies, research them, rank opportunities, write the applications and
-                      hand each one to its own submission task.
+placement.find        The student's "find me a placement" request: check the profile, search
+                      the web for organisations, add companies already known, read their
+                      sites, rank opportunities, write the applications and hand each one to
+                      its own submission task.
 
 applications.submit   One application: freeze exactly what would be sent, wait for the
                       student's approval of that exact content, then send it once.
@@ -20,6 +21,7 @@ from apps.agents import engine
 from apps.agents.engine import PermanentError, RetryableError, Step, Workflow, register
 from apps.agents.models import AgentApproval, AgentTask, TERMINAL
 from apps.ai_engine import llm
+from apps.companies import discovery
 from apps.companies.models import Company
 from apps.companies.workflows import research_site
 from apps.integrations import gmail
@@ -67,21 +69,31 @@ def _check_profile(ctx):
             "placement_type": preference.placement_type, "request": str(ctx.input.get("request_text", ""))[:2000]}
 
 
+def _discover(ctx):
+    """Go out and look: web search for organisations in the student's states and field."""
+    profile = _profile_of(ctx)
+    return discovery.discover(ctx, ctx.outputs["check_profile"], profile.course_of_study)
+
+
 def _select_companies(ctx):
     wanted, where = ctx.outputs["check_profile"], Q()
     for state in wanted["states"]:
         where |= Q(locations__state__iexact=state)
     for industry in wanted["industries"]:
         where |= Q(industry__iexact=industry)
-    companies = Company.objects.filter(where, deleted_at__isnull=True).exclude(verification_status="REJECTED").distinct().order_by("created_at")[:30]
-    return {"company_ids": [str(c.pk) for c in companies],
-            "note": "Chosen from companies already known to NEXINTERN in your preferred states or industries."}
+    found = (ctx.outputs.get("discover") or {}).get("company_ids", [])  # discovery is optional: absent if it failed
+    known = Company.objects.filter(where, deleted_at__isnull=True).exclude(verification_status="REJECTED").distinct().order_by("created_at")[:30]
+    ids = list(dict.fromkeys([*found, *(str(c.pk) for c in known)]))  # newly found first, so they get read first
+    return {"company_ids": ids, "from_web_search": len(found), "already_known": len(ids) - len(found)}
 
 
 def _research(ctx):
     stale_before = timezone.now() - timedelta(days=settings.RESEARCH_FRESH_DAYS)
     researched, skipped, opportunities, budget = [], [], 0, settings.PLACEMENT_MAX_RESEARCH
-    for company in Company.objects.filter(pk__in=ctx.outputs["select_companies"]["company_ids"]):
+    states = ctx.outputs["check_profile"]["states"]
+    ids = ctx.outputs["select_companies"]["company_ids"]
+    companies = {str(c.pk): c for c in Company.objects.filter(pk__in=ids)}
+    for company in (companies[i] for i in ids if i in companies):
         ctx.heartbeat()
         if company.website and budget and (company.last_checked_at is None or company.last_checked_at < stale_before):
             budget -= 1
@@ -90,8 +102,21 @@ def _research(ctx):
                 researched.append(company.name)
             except (PermanentError, RetryableError) as exc:
                 skipped.append({"company": company.name, "reason": str(exc)[:200]})
+        if discovery.came_from_search(company):
+            # Found on the web, not vouched for by anyone: it must look like an employer on its own pages.
+            try:
+                suitable, why = discovery.looks_like_employer(company, user=ctx.task.user, task=ctx.task)
+            except (PermanentError, RetryableError):
+                suitable, why = False, "it could not be checked"
+            if not suitable:
+                skipped.append({"company": company.name, "reason": f"Set aside: {why}."})
+                continue
+            if not company.locations.exists():
+                discovery.note_locations(company, states)
         opportunity = ensure_speculative_opportunity(company)
         if opportunity is None:
+            if discovery.came_from_search(company):
+                skipped.append({"company": company.name, "reason": "No public contact address found on its website."})
             continue
         opportunities += 1
         if llm.configured() and opportunity.evidence_level == Opportunity.Evidence.UNCONFIRMED:
@@ -152,8 +177,14 @@ def _prepare(ctx):
     if prepared:
         message = f"{len(prepared)} application(s) are written and waiting for your approval."
     else:
-        message = "No suitable opportunity was found yet. NEXINTERN's company list is still growing; try again later or widen your preferred states."
-    return {"applications": prepared, "awaiting_your_approval": len(prepared), "message": message}
+        searched = (ctx.outputs.get("discover") or {}).get("searched")
+        message = ("No suitable opportunity was found this time. The web search did not turn up an organisation with a public contact address "
+                   "in your states; try again later or widen your preferred states or industries." if searched else
+                   "No suitable opportunity was found yet. Web search is not switched on, so only companies already listed were considered.")
+    web, research = ctx.outputs.get("discover") or {}, ctx.outputs.get("research") or {}
+    return {"applications": prepared, "awaiting_your_approval": len(prepared), "message": message,
+            "search": {"web_search_used": bool(web.get("searched")), "organisations_found": web.get("found", []),
+                       "websites_read": research.get("researched", []), "set_aside": research.get("skipped", [])}}
 
 
 def active_submission_tasks(application):
@@ -175,7 +206,7 @@ def start_submission(ctx, application):
 register(Workflow(
     name=PLACEMENT, user_startable=True,
     description="Find suitable placements, write the applications and queue them for the student's approval.",
-    steps=(Step("check_profile", _check_profile), Step("select_companies", _select_companies),
+    steps=(Step("check_profile", _check_profile), Step("discover", _discover, critical=False), Step("select_companies", _select_companies),
            Step("research", _research, critical=False), Step("match", _match), Step("prepare", _prepare)),
 ))
 
