@@ -30,7 +30,7 @@ with sync_playwright() as p:
         pg.goto(B + "/login"); pg.fill("input[type=email]", email); pg.fill("input[type=password]", PW); pg.click("button[type=submit]"); pg.wait_for_selector(".shell")
 
     # employer through the UI
-    e = ctx(); e.goto(B + "/"); shot(e, "01-landing")
+    e = ctx(); e.goto(B + "/"); shot(e, "01-landing"); e.goto(B + "/login"); shot(e, "01b-login")
     e.goto(B + "/register?role=EMPLOYER"); e.fill("input[name=full_name]", "Hauwa Bello"); e.fill("input[name=email]", "hr@gmail.com"); e.fill("input[name=password]", PW); e.check("input[name=accept_terms]"); e.click("button[type=submit]")
     e.wait_for_selector("text=Register your organisation"); e.fill("input[name=name]", "Lagos Fintech Ltd"); e.fill("input[name=website]", "https://lagosfintech.example"); e.fill("input[name=industry]", "Technology"); e.select_option("select[name=state]", "Lagos")
     e.click("text=Register organisation >> nth=-1"); e.wait_for_selector("text=Awaiting verification")
@@ -47,9 +47,9 @@ with sync_playwright() as p:
     st = ctx(); st.goto(B + "/register"); st.fill("input[name=full_name]", "Tunde Bello"); st.fill("input[name=email]", "tunde@example.com"); st.fill("input[name=phone]", "08030000000"); st.fill("input[name=password]", PW); st.check("input[name=accept_terms]"); st.click("button[type=submit]")
     st.wait_for_selector("text=Finish setting up"); shot(st, "05-student-overview-new")
     st.click("text=Complete your profile"); st.wait_for_selector("text=Studies and placement")
-    st.fill("input[type=search]", "medical"); st.wait_for_function("document.querySelector('select[aria-label=Institution]').options[0].text.includes('Medical')")
+    st.fill("input[type=search]", "unimed"); st.click("button:has-text('University of Medical Sciences, Ondo')"); st.wait_for_selector(".chosen")
     st.fill("input[name=course_of_study]", "Computer Science"); st.fill("input[name=academic_level]", "300"); st.select_option("select[name=state_of_residence]", "Ondo")
-    st.select_option("select[aria-label='Preferred states']", ["Lagos", "Ondo"]); st.fill("input[name=duration_months]", "6"); st.fill("input[name=expected_start_date]", "2027-03-01"); st.fill("input[name=preferred_industries]", "Technology")
+    st.click(".chip:text-is('Lagos')"); st.click(".chip:text-is('Ondo')"); st.fill("input[name=duration_months]", "6"); st.fill("input[name=expected_start_date]", "2027-03-01"); st.fill("input[name=preferred_industries]", "Technology")
     st.click("text=Save profile"); st.wait_for_selector("text=Profile saved")
     d = docx.Document(); d.add_paragraph("Tunde Bello. Skills: Python, Django, Git."); buf = io.BytesIO(); d.save(buf); open("/tmp/cv.docx", "wb").write(buf.getvalue())
     st.click("nav >> text=Documents"); st.wait_for_selector("text=Upload a document"); st.set_input_files("input[type=file]", "/tmp/cv.docx"); st.click("button:has-text('Upload')"); st.wait_for_selector("text=Being read")
@@ -61,6 +61,7 @@ with sync_playwright() as p:
     st.wait_for_selector("text=Found in your CV"); shot(st, "07-profile")
     for name in ("Python", "Django", "Git"): st.click(f"button:has-text('✓ {name}')"); st.wait_for_timeout(500)
     st.wait_for_selector("text=has everything the placement assistant needs")
+    st.click("nav >> text=Overview"); st.wait_for_selector(".lead-panel"); shot(st, "07b-overview-ready")
     st.click("nav >> text=Matches"); st.wait_for_selector(".score"); shot(st, "08-matches")
     st.click("nav >> text=Opportunities"); st.wait_for_selector("text=SIWES Backend Intern"); shot(st, "09-opportunities")
     st.click("nav >> text=Placement assistant"); st.fill("textarea[name=request_text]", "Six-month SIWES in Lagos"); st.click("text=Start the search"); st.wait_for_selector("text=Placement search")

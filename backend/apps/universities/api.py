@@ -1,4 +1,5 @@
 from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -22,6 +23,12 @@ class DepartmentSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
 
+class InstitutionPages(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"  # the full list is small; admin forms ask for it in one go
+    max_page_size = 500
+
+
 class UniversityViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
     Institution lookup for onboarding. A student whose school is missing can add it; it is
@@ -29,6 +36,7 @@ class UniversityViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
     """
 
     serializer_class = UniversitySerializer
+    pagination_class = InstitutionPages
 
     def get_queryset(self):
         qs = University.objects.order_by("name")

@@ -64,7 +64,7 @@ export function consoleOverview() {
 export function verification() {
   return page("Verification", async (reload) => {
     const [employers, institutions, admins] = await Promise.all([list("/admin/employers/"), list("/admin/institutions/"), api("/admin/university-admins/")]);
-    const allSchools = await list("/universities/");
+    const allSchools = await list("/universities/?page_size=500");
     const invite = form([{ name: "full_name", label: "Full name", required: true }, { name: "email", label: "Email", type: "email", required: true }, { name: "university", label: "Institution", type: "select", options: allSchools.map((u) => [u.id, u.name]) }, { name: "job_title", label: "Job title" }],
       async (v) => { await post("/admin/university-admins/", v); toast("Account created. They have been emailed a link to set a password."); reload(); }, "Create account");
     return [

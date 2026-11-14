@@ -1,18 +1,18 @@
-import { api, post, session, h, go, link, form, toast, act } from "./core.js";
+import { api, post, session, h, go, link, form, toast, act, icon } from "./core.js";
 import * as student from "./student.js";
 import * as employer from "./employer.js";
 import * as staff from "./staff.js";
 
 const HOME = { STUDENT: "/app", EMPLOYER: "/employer", UNIVERSITY_ADMIN: "/school", PLATFORM_ADMIN: "/console", SUPERADMIN: "/console" };
 const NAV = {
-  STUDENT: [["/app", "Overview"], ["/app/assistant", "Placement assistant"], ["/app/matches", "Matches"], ["/app/opportunities", "Opportunities"],
-    ["/app/applications", "Applications", "approvals"], ["/app/documents", "Documents"], ["/app/profile", "Profile"], ["/app/siwes", "SIWES workspace"],
-    ["/app/notifications", "Notifications", "unread"], ["/app/settings", "Settings"]],
-  EMPLOYER: [["/employer", "Organisation"], ["/employer/postings", "Postings"], ["/employer/applicants", "Applicants"],
-    ["/employer/notifications", "Notifications", "unread"], ["/employer/settings", "Settings"]],
-  UNIVERSITY_ADMIN: [["/school", "Overview"], ["/school/students", "Students"], ["/school/settings", "Settings"]],
-  PLATFORM_ADMIN: [["/console", "Overview"], ["/console/verification", "Verification"], ["/console/tasks", "Agent tasks"], ["/console/companies", "Companies"],
-    ["/console/audit", "Audit log"], ["/console/settings", "Settings"]],
+  STUDENT: [["/app", "Overview", "home"], ["/app/assistant", "Placement assistant", "spark"], ["/app/matches", "Matches", "target"], ["/app/opportunities", "Opportunities", "briefcase"],
+    ["/app/applications", "Applications", "send", "approvals"], ["/app/documents", "Documents", "file"], ["/app/profile", "Profile", "user"], ["/app/siwes", "SIWES workspace", "book"],
+    ["/app/notifications", "Notifications", "bell", "unread"], ["/app/settings", "Settings", "gear"]],
+  EMPLOYER: [["/employer", "Organisation", "building"], ["/employer/postings", "Postings", "briefcase"], ["/employer/applicants", "Applicants", "users"],
+    ["/employer/notifications", "Notifications", "bell", "unread"], ["/employer/settings", "Settings", "gear"]],
+  UNIVERSITY_ADMIN: [["/school", "Overview", "home"], ["/school/students", "Students", "users"], ["/school/settings", "Settings", "gear"]],
+  PLATFORM_ADMIN: [["/console", "Overview", "activity"], ["/console/verification", "Verification", "shield"], ["/console/tasks", "Agent tasks", "spark"], ["/console/companies", "Companies", "building"],
+    ["/console/audit", "Audit log", "list"], ["/console/settings", "Settings", "gear"]],
 };
 NAV.SUPERADMIN = NAV.PLATFORM_ADMIN;
 
@@ -45,21 +45,21 @@ async function currentUser() {
   return session.user;
 }
 
-const brand = (path = "/") => link(path, ["NEX", h("i", {}, "INTERN")], { class: "brand" });
+const brand = (path = "/") => link(path, [h("img", { src: "/assets/logo.svg", alt: "", width: 32, height: 32 }), h("span", {}, "NEX", h("i", {}, "INTERN"))], { class: "brand", "aria-label": "NEXINTERN home" });
 
 async function shell(user, path, content) {
   const counts = {};
-  const items = NAV[user.role].map(([href, label, counter]) => {
+  const items = NAV[user.role].map(([href, label, glyph, counter]) => {
     const badge = counter ? h("em", { hidden: true }) : null;
     if (counter) counts[counter] = badge;
-    return link(href, [label, badge], { class: path === href || (href.split("/").length > 2 && path.startsWith(href)) ? "on" : "" });
+    return link(href, [h("span", { class: "nav-label" }, icon(glyph), label), badge], { class: path === href || (href.split("/").length > 2 && path.startsWith(href)) ? "on" : "" });
   });
   const set = (key, n) => { if (counts[key]) { counts[key].textContent = n; counts[key].hidden = !n; } };
   if (counts.unread) api("/notifications/unread-count/").then((d) => set("unread", d.unread)).catch(() => {});
   if (counts.approvals) api("/approvals/?status=pending").then((d) => set("approvals", d.count)).catch(() => {});
   const signOut = h("button", { type: "button", onclick: () => { session.store.clear(); session.user = null; go("/"); } }, "Sign out");
   return h("div", { class: "shell" },
-    h("aside", { class: "side" }, brand(HOME[user.role]), h("nav", { "aria-label": "Main" }, items), h("div", { class: "who" }, user.full_name, h("br"), user.email, h("br"), signOut)),
+    h("aside", { class: "side" }, brand(HOME[user.role]), h("nav", { "aria-label": "Main" }, items), h("div", { class: "who" }, h("span", { class: "avatar", "aria-hidden": "true" }, user.full_name.trim().charAt(0).toUpperCase()), h("div", {}, h("b", {}, user.full_name), h("br"), user.email), signOut)),
     h("main", { class: "main" }, user.email_verified_at ? null : verifyNotice(), content));
 }
 
@@ -76,6 +76,9 @@ function landing() {
     h("header", {}, h("div", {}, h("span", {}, "To"), "hr@company.example"), h("div", {}, h("span", {}, "Subject"), "SIWES placement application: Chidinma Okafor (Computer Science)"), h("div", {}, h("span", {}, "Attached"), "CV, SIWES introduction letter, cover letter")),
     "Dear Hiring Team,\n\nMy name is Chidinma Okafor, a 300-level Computer Science student. I am writing to apply for a 6-month SIWES placement starting in March.\n\nMy skills include Python, Django and SQL…"),
     h("p", { class: "sample-note" }, "An example of the letter you review before anything is sent."));
+  const sure = [["Confirmed SIWES opportunity", "good", "The organisation's own page says it takes SIWES students."],
+    ["Company publicly invites speculative applications", "info", "It asks people to write in, without naming a vacancy."],
+    ["Potentially suitable; no confirmed availability", "wait", "It fits your field and state, but nothing says it has a place."]];
   return publicPage(
     h("section", { class: "hero" },
       h("div", {}, h("h1", {}, "Your SIWES applications, written and tracked for you."),
@@ -87,10 +90,16 @@ function landing() {
       h("li", {}, h("h3", {}, "Start the search and close the app"), h("p", {}, "NEXINTERN looks for organisations that fit your course and state. It runs on our servers, so your phone can be off.")),
       h("li", {}, h("h3", {}, "Read each letter, then approve"), h("p", {}, "You see the company, the address it goes to and every attachment. Nothing is sent without your yes.")),
       h("li", {}, h("h3", {}, "Follow every application"), h("p", {}, "Sent, under review, interview, offer. Each step is recorded with how we know."))),
-    h("p", { class: "muted", style: "margin-top:3rem" }, "NEXINTERN searches the web for organisations in your field and state, reads their own websites, and tells you plainly how sure it is that each one takes students."));
+    h("section", { class: "sure" }, h("div", {}, h("h2", {}, "It tells you how sure it is"),
+      h("p", { class: "muted" }, "NEXINTERN searches the web for organisations in your field and state and reads their own websites. Every result carries one of these labels, so you know what you are applying to.")),
+      h("ul", { class: "list" }, sure.map(([label, tone, meaning]) => h("li", {}, h("span", { class: `tag ${tone}` }, label), h("p", {}, meaning))))),
+    h("footer", { class: "foot" }, h("span", {}, "NEXINTERN"), h("span", {}, "Built in Nigeria for SIWES and industrial training students.")));
 }
 
-const narrow = (title, ...content) => publicPage(h("div", { class: "narrow" }, h("h1", {}, title), content));
+const narrow = (title, ...content) => h("div", { class: "auth" },
+  h("aside", { class: "auth-side" }, brand(), h("div", {}, h("p", { class: "auth-line" }, "Find a placement without sending fifty emails yourself."),
+    h("ul", {}, ["It searches for organisations that fit your course and state.", "It writes each application from your own details.", "Nothing is sent until you approve it."].map((t) => h("li", {}, icon("check", 16), t))))),
+  h("main", { class: "auth-main" }, h("div", { class: "narrow" }, h("div", { class: "auth-brand" }, brand()), h("h1", {}, title), content)));
 
 async function signedIn(tokens) {
   session.store.set(tokens.access, tokens.refresh);

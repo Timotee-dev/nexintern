@@ -21,6 +21,15 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+# The test suite must never touch real services or spend real credits, whatever keys are in
+# .env: when running tests, every external-service setting is cleared before it is read.
+TESTING = "test" in sys.argv
+if TESTING:
+    for _name in list(os.environ):
+        if _name.startswith(("LLM_", "SEARCH_", "GOOGLE_", "BREVO_", "DISCOVERY_", "PLACEMENT_", "AGENT_", "FETCH_", "UPLOAD_", "MATCH_", "THROTTLE_")) \
+                or _name in ("REDIS_URL", "TOKEN_ENCRYPTION_KEY", "EMAIL_BACKEND", "EMAIL_HOST", "FRONTEND_URL", "DEFAULT_FROM_EMAIL", "RESEARCH_FRESH_DAYS"):
+            del os.environ[_name]
+
 
 def env_bool(name, default=False):
     return os.environ.get(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}

@@ -1,4 +1,4 @@
-import { api, post, list, download, session, h, go, link, form, toast, act, dialog, tag, empty, figure, words, fileKind, date, dateTime, status, evidence, page, STATES } from "./core.js";
+import { api, post, list, download, session, h, go, link, form, toast, act, dialog, tag, empty, figure, words, fileKind, date, dateTime, status, evidence, page, icon, STATES } from "./core.js";
 
 const MISSING = {
   university: "your institution", course_of_study: "your course", academic_level: "your level", state_of_residence: "your state of residence",
@@ -37,14 +37,16 @@ export function overview() {
     const setup = profile.missing.length ? h("div", { class: "sheet" }, h("h2", {}, "Finish setting up"),
       h("p", {}, "The placement assistant needs these before it can work for you:"),
       h("ul", {}, profile.missing.map((m) => h("li", {}, MISSING[m] || m))), link("/app/profile", "Complete your profile", { class: "btn primary" })) : null;
+    const lead = setup || approvals.length || running.length ? null : h("div", { class: "lead-panel" },
+      h("div", {}, h("h2", {}, board.total ? "Look for more placements" : "Ready when you are"), h("p", {}, "NEXINTERN searches for organisations that fit your course and state, then writes the applications for you to approve.")),
+      link("/app/assistant", "Find my placement", { class: "btn primary" }));
     return [
+      lead,
       setup,
       approvals.length ? h("div", { class: "sheet" }, h("h2", {}, `${approvals.length} application${approvals.length > 1 ? "s" : ""} waiting for your decision`),
         h("ul", { class: "list" }, approvals.map((a) => approvalCard(a)))) : null,
       running.length ? h("div", { class: "notice" }, "Your placement search is running. You can close this page; it carries on. ", link("/app/assistant", "See progress")) : null,
       h("div", { class: "figures" }, figure(count("needs_you"), "need your decision"), figure(count("sent"), "sent"), figure(count("interview"), "interviews"), figure(count("accepted"), "offers")),
-      !setup && !board.total && !running.length ? empty("No applications yet", "Start a placement search and NEXINTERN will prepare applications for you to review.",
-        link("/app/assistant", "Start a placement search", { class: "btn primary" })) : null,
     ];
   });
 }
@@ -242,15 +244,33 @@ export function profile() {
     const [me, skills, experiences, tasks] = await Promise.all([api("/students/me/"), api("/students/me/skills/"), api("/students/me/experiences/"), api("/agents/tasks/")]);
     const reading = tasks.results.some((t) => t.workflow === "documents.extract_cv" && ACTIVE.includes(t.status));
     const pref = me.preference;
-    const search = h("input", { type: "search", placeholder: "Type to search institutions", "aria-label": "Search institutions" });
-    const pick = h("select", { "aria-label": "Institution" }, h("option", { value: me.university || "" }, me.university_name || "Not set"));
+    // Institution picker: type a name or short name (UNILAG, FUTA), then choose from the matches.
+    const chosen = { id: me.university || "", name: me.university_name || "" };
+    const chosenBox = h("div", {});
+    const results = h("ul", { class: "results", hidden: true });
+    const search = h("input", { type: "search", placeholder: "Type your school's name, e.g. UNIMED or Lagos", "aria-label": "Search institutions", autocomplete: "off" });
+    const showChosen = () => chosenBox.replaceChildren(chosen.id ? h("div", { class: "chosen" }, icon("check", 18), chosen.name) : h("p", { class: "muted" }, "No institution chosen yet."));
+    const choose = (u) => { chosen.id = u.id; chosen.name = u.name; showChosen(); results.hidden = true; search.value = ""; toast("Chosen. Save your profile to keep it."); };
+    let lookup = 0;
     search.addEventListener("input", async () => {
-      if (search.value.length < 2) return;
-      const found = await list(`/universities/?search=${encodeURIComponent(search.value)}`);
-      pick.replaceChildren(...found.map((u) => h("option", { value: u.id }, u.name)), h("option", { value: "" }, found.length ? "(none of these)" : "No match: add it below"));
+      const term = search.value.trim(), ticket = ++lookup;
+      if (term.length < 2) { results.hidden = true; return; }
+      const found = (await api(`/universities/?search=${encodeURIComponent(term)}`)).results;
+      if (ticket !== lookup) return;
+      results.replaceChildren(...found.map((u) => h("li", {}, h("button", { type: "button", onclick: () => choose(u) }, h("span", {}, u.name), h("small", {}, [u.short_name, u.state].filter(Boolean).join(" · "))))),
+        h("li", {}, h("button", { type: "button", onclick: async () => { const name = prompt("Full name of your institution", term); if (name) choose(await post("/universities/", { name })); } },
+          h("span", {}, found.length ? "Mine isn't in this list: add it" : `No match for "${term}": add it`))));
+      results.hidden = false;
     });
-    const addSchool = act("My institution isn't listed", () => { const name = prompt("Full name of your institution"); if (name) return post("/universities/", { name }).then((u) => { pick.replaceChildren(h("option", { value: u.id }, u.name)); toast("Added. Save your profile to keep it."); }); }, { class: "quiet" });
-    const states = h("select", { multiple: true, size: 6, "aria-label": "Preferred states" }, STATES.map((s) => h("option", { selected: pref.preferred_states.includes(s) }, s)));
+    showChosen();
+    const picked = new Set(pref.preferred_states);
+    const states = h("div", { class: "chips", role: "group", "aria-label": "States you can work in" }, STATES.map((name) => {
+      const chip = h("button", { type: "button", class: "chip", "aria-pressed": String(picked.has(name)), onclick: () => {
+        picked.has(name) ? picked.delete(name) : picked.add(name);
+        chip.setAttribute("aria-pressed", String(picked.has(name)));
+      } }, name);
+      return chip;
+    }));
     const details = form([
       { name: "course_of_study", label: "Course of study", value: me.course_of_study, required: true },
       { name: "academic_level", label: "Level", value: me.academic_level, placeholder: "300, ND2, HND1…" },
@@ -265,8 +285,8 @@ export function profile() {
     ], async (v) => {
       const body = { course_of_study: v.course_of_study, academic_level: v.academic_level, matric_number: v.matric_number, state_of_residence: v.state_of_residence, interests: v.interests,
         preference: { placement_type: v.placement_type, duration_months: v.duration_months, expected_start_date: v.expected_start_date || null, remote_ok: v.remote_ok,
-          preferred_states: [...states.selectedOptions].map((o) => o.value), preferred_industries: v.preferred_industries.split(",").map((s) => s.trim()).filter(Boolean) } };
-      if (pick.value) body.university = pick.value;
+          preferred_states: STATES.filter((name) => picked.has(name)), preferred_industries: v.preferred_industries.split(",").map((s) => s.trim()).filter(Boolean) } };
+      if (chosen.id) body.university = chosen.id;
       await api("/students/me/", { method: "PATCH", body }); toast("Profile saved."); reload();
     }, "Save profile");
     const suggested = skills.filter((s) => !s.confirmed), confirmed = skills.filter((s) => s.confirmed);
@@ -277,8 +297,8 @@ export function profile() {
     return [
       reading ? h("div", { class: "notice" }, "Your CV is still being read. Skills found in it will appear here. ", act("Check again", reload, { class: "quiet" })) : null,
       me.missing.length ? h("div", { class: "notice" }, "Still needed: ", me.missing.map((m) => MISSING[m] || m).join(", "), ".") : h("div", { class: "notice good" }, "Your profile has everything the placement assistant needs."),
-      h("div", { class: "sheet" }, h("h2", {}, "Institution"), h("div", { class: "grid2" }, h("div", { class: "field" }, search), h("div", { class: "field" }, pick)), addSchool),
-      h("div", { class: "sheet" }, h("h2", {}, "Studies and placement"), h("div", { class: "field" }, h("label", {}, "States you can work in"), states, h("div", { class: "hint" }, "Hold Ctrl (or tap) to choose more than one. Placements elsewhere are not suggested.")), details),
+      h("div", { class: "sheet" }, h("h2", {}, "Institution"), chosenBox, h("div", { class: "picker" }, search, results)),
+      h("div", { class: "sheet" }, h("h2", {}, "Studies and placement"), h("div", { class: "field" }, h("label", {}, "States you can work in"), states, h("div", { class: "hint" }, "Tap every state you could work in. Placements elsewhere are not suggested.")), details),
       h("div", { class: "sheet" }, h("h2", {}, "Skills"),
         suggested.length ? h("div", { class: "notice" }, h("b", {}, "Found in your CV. Confirm the ones that are true:"), h("div", { class: "row", style: "margin-top:.5rem" }, suggested.map((s) => h("span", { class: "row" },
           act(`✓ ${s.name}`, async () => { await post(`/students/me/skills/${s.id}/confirm/`); reload(); }), act("✕", async () => { await api(`/students/me/skills/${s.id}/`, { method: "DELETE" }); reload(); }, { class: "quiet", "aria-label": `Remove ${s.name}` }))))) : null,

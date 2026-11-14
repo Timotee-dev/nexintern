@@ -1,0 +1,304 @@
+# Nigerian universities (federal, state, private). One per line: Name | State | Short name
+# State and short name are optional; a state named in the university's own name is filled in automatically.
+# Compiled November 2026 from a published list of NUC-accredited universities. Students can add a missing one.
+# --- Federal
+Abubakar Tafawa Balewa University, Bauchi | Bauchi | ATBU
+Ahmadu Bello University | Kaduna | ABU
+Bayero University Kano | Kano | BUK
+Federal University Gashua, Yobe
+Federal University of Petroleum Resources, Effurun | Delta | FUPRE
+Federal University of Technology, Akure | Ondo | FUTA
+Federal University of Technology, Minna | Niger | FUTMINNA
+Federal University of Technology, Owerri | Imo | FUTO
+Federal University, Dutse, Jigawa State
+Federal University, Dutsin-Ma, Katsina
+Federal University, Kashere, Gombe State
+Federal University, Lafia, Nasarawa State
+Federal University, Lokoja, Kogi State
+Alex Ekwueme Federal University, Ndufu-Alike, Ebonyi State
+Federal University, Otuoke, Bayelsa
+Federal University Oye-Ekiti | Ekiti | FUOYE
+Federal University, Wukari, Taraba State
+Federal University, Birnin Kebbi
+Federal University, Gusau, Zamfara
+Michael Okpara University of Agriculture, Umudike | Abia | MOUAU
+Modibbo Adama University, Yola | Adamawa | MAU
+National Open University of Nigeria | | NOUN
+Nigeria Police Academy, Wudil | Kano
+Nigerian Defence Academy, Kaduna | Kaduna | NDA
+Nnamdi Azikiwe University | Anambra | UNIZIK
+Obafemi Awolowo University | Osun | OAU
+University of Abuja | FCT | UNIABUJA
+Federal University of Agriculture, Abeokuta | Ogun | FUNAAB
+Joseph Sarwuan Tarka University, Makurdi | Benue
+University of Benin | Edo | UNIBEN
+University of Calabar | Cross River | UNICAL
+University of Ibadan | Oyo | UI
+University of Ilorin | Kwara | UNILORIN
+University of Jos | Plateau | UNIJOS
+University of Lagos | Lagos | UNILAG
+University of Maiduguri | Borno | UNIMAID
+University of Nigeria, Nsukka | Enugu | UNN
+University of Port Harcourt | Rivers | UNIPORT
+University of Uyo | Akwa Ibom | UNIUYO
+Usmanu Danfodiyo University | Sokoto | UDUS
+Nigerian Maritime University, Okerenkoko, Delta State
+Air Force Institute of Technology, Kaduna | Kaduna | AFIT
+Nigerian Army University, Biu | Borno
+Federal University of Health Sciences, Otukpo, Benue State
+Federal University of Agriculture, Zuru, Kebbi State
+Federal University of Technology, Babura, Jigawa State
+Federal University of Technology, Ikot Abasi, Akwa Ibom State
+Federal University of Health Sciences, Azare, Bauchi State
+Federal University of Health Sciences, Ila Orangun, Osun State
+David Nweze Umahi Federal University of Medical Sciences, Uburu | Ebonyi
+Admiralty University, Ibusa, Delta State
+Federal University of Transportation, Daura, Katsina
+African Aviation and Aerospace University
+National University of Science and Technology, Abuja
+Federal University of Agriculture, Bassam-Biri, Bayelsa
+Federal University of Health Sciences, Kwale, Delta State
+Federal University of Health Sciences, Katsina
+Federal University of Agriculture, Mubi | Adamawa
+Federal University of Education, Zaria, Kaduna State
+Alvan Ikoku Federal University of Education, Owerri, Imo State
+Yusuf Maitama Sule Federal University of Education, Kano
+Adeyemi Federal University of Education, Ondo
+Federal University of Allied Health Sciences, Enugu
+Federal University of Medicine and Medical Sciences, Abeokuta | Ogun
+Federal University of Education, Pankshin, Plateau State
+Federal University of Education, Kontagora, Niger State
+University of Maritime Studies, Oron, Akwa Ibom State
+Federal University of Environment and Technology, Tai, Rivers State
+Federal University of Applied Sciences, Kachia, Kaduna State
+Tai Solarin Federal University of Education, Ijagun | Ogun
+Federal University of Agriculture and Developmental Studies, Iragbiji, Osun State
+Federal University of Technology and Environmental Studies, Iyin-Ekiti, Ekiti State
+# --- State
+Rivers State University | Rivers | RSU
+Ambrose Alli University, Ekpoma | Edo | AAU
+Abia State University, Uturu | Abia | ABSU
+Ekiti State University | Ekiti | EKSU
+Enugu State University of Science and Technology | Enugu | ESUT
+Olabisi Onabanjo University | Ogun | OOU
+Lagos State University | Lagos | LASU
+Ladoke Akintola University of Technology | Oyo | LAUTECH
+Benue State University, Makurdi | Benue | BSU
+Delta State University | Delta | DELSU
+Imo State University, Owerri | Imo | IMSU
+Adekunle Ajasin University | Ondo | AAUA
+Prince Abubakar Audu University, Anyigba | Kogi
+Chukwuemeka Odumegwu Ojukwu University, Uli | Anambra | COOU
+Ebonyi State University, Abakaliki | Ebonyi | EBSU
+Aliko Dangote University of Science and Technology, Wudil | Kano
+Niger Delta University, Yenagoa | Bayelsa | NDU
+Adamawa State University, Mubi | Adamawa
+Nasarawa State University, Keffi | Nasarawa | NSUK
+University of Cross River State, Calabar | Cross River | UNICROSS
+Gombe State University, Gombe | Gombe
+Kaduna State University, Kaduna | Kaduna | KASU
+Ibrahim Badamasi Babangida University, Lapai | Niger | IBBU
+Plateau State University, Bokkos | Plateau
+Yobe State University, Damaturu | Yobe
+Kebbi State University of Science and Technology, Aliero | Kebbi
+Umaru Musa Yar'Adua University, Katsina | Katsina | UMYU
+Osun State University, Osogbo | Osun | UNIOSUN
+Olusegun Agagu University of Science and Technology | Ondo | OAUSTECH
+Taraba State University, Jalingo | Taraba
+Kwara State University, Ilorin | Kwara | KWASU
+Sokoto State University | Sokoto
+Akwa Ibom State University, Ikot Akpaden | Akwa Ibom | AKSU
+Ignatius Ajuru University of Education, Rumuolumeni | Rivers | IAUE
+Bauchi State University, Gadau | Bauchi
+Yusuf Maitama Sule University, Kano | Kano
+First Technical University, Ibadan | Oyo
+Sule Lamido University, Kafin Hausa, Jigawa
+University of Medical Sciences, Ondo | Ondo | UNIMED
+Edo State University, Uzairue | Edo
+Kingsley Ozumba Mbadiwe University, Ogboko, Imo State
+University of Africa, Toru-Orua, Bayelsa State
+Borno State University, Maiduguri | Borno
+Moshood Abiola University of Science and Technology, Abeokuta | Ogun
+Gombe State University of Science and Technology | Gombe
+Zamfara State University | Zamfara
+Bayelsa Medical University | Bayelsa
+University of Agriculture and Environmental Sciences, Umuagwo, Imo State
+Confluence University of Science and Technology, Osara, Kogi
+Bamidele Olumilua University of Science and Technology, Ikere, Ekiti State
+University of Delta, Agbor | Delta
+Delta University of Science and Technology, Ozoro | Delta
+Dennis Osadebay University, Asaba | Delta
+Lagos State University of Education, Ijanikin | Lagos | LASUED
+Lagos State University of Science and Technology | Lagos | LASUSTECH
+Shehu Shagari University of Education, Sokoto | Sokoto
+State University of Medical and Applied Sciences, Igbo-Eno, Enugu
+University of Ilesa, Osun State
+Emmanuel Alayande University of Education, Oyo | Oyo
+Kogi State University, Kabba | Kogi
+Abdulkadir Kure University, Minna, Niger State
+Kwara State University of Education, Ilorin, Kwara State
+Abdulsalam Abubakar University of Agriculture and Climate Action, Mokwa, Niger State
+Ebonyi State University of ICT, Science and Technology, Oferekpe, Ebonyi State
+Cross River University of Education and Entrepreneurship, Akamkpa, Cross River State
+Benue State University of Agriculture, Science and Technology, Ihugh | Benue
+University of Aeronautics and Aerospace Engineering, Ezza, Ebonyi State
+# --- Private
+Achievers University | Ondo
+Adeleke University, Ede | Osun
+Afe Babalola University | Ekiti | ABUAD
+Ajayi Crowther University, Oyo | Oyo
+Al-Hikmah University, Ilorin | Kwara
+Al-Qalam University, Katsina | Katsina
+American University of Nigeria, Yola | Adamawa | AUN
+Augustine University, Ilara-Epe | Lagos
+Babcock University | Ogun | BU
+Baze University, Abuja | FCT
+Bells University of Technology, Ota | Ogun
+Benson Idahosa University, Benin City | Edo | BIU
+Bingham University, New Karu | Nasarawa
+Bowen University, Iwo | Osun
+Caleb University, Lagos | Lagos
+Caritas University, Enugu | Enugu
+Chrisland University, Abeokuta | Ogun
+Covenant University | Ogun | CU
+Crawford University, Igbesa | Ogun
+Crescent University, Abeokuta | Ogun
+Edwin Clark University, Kiagbodo | Delta
+Elizade University | Ondo
+Evangel University, Akaeze | Ebonyi
+Fountain University, Osogbo | Osun
+Godfrey Okoye University, Ugwuomu-Nike, Enugu State
+Gregory University, Uturu | Abia
+Hallmark University, Ijebu-Itele, Ogun
+Hezekiah University, Umudi | Imo
+Igbinedion University, Okada | Edo
+Joseph Ayo Babalola University, Ikeji-Arakeji | Osun | JABU
+Kings University, Ode-Omu | Osun
+Kwararafa University, Wukari | Taraba
+Landmark University | Kwara | LMU
+Lead City University, Ibadan | Oyo
+Madonna University, Okija | Anambra
+McPherson University, Seriki Sotayo, Ajebo | Ogun
+Michael and Cecilia Ibru University | Delta
+Mountain Top University | Ogun | MTU
+Nile University of Nigeria, Abuja | FCT
+Novena University, Ogume | Delta
+Obong University, Obong Ntak | Akwa Ibom
+Oduduwa University, Ipetumodu, Osun State
+Pan-Atlantic University, Lagos | Lagos | PAU
+Paul University, Awka, Anambra State
+Redeemer's University, Ede | Osun | RUN
+Renaissance University, Enugu | Enugu
+Rhema University, Obeama-Asa, Rivers State
+Ritman University, Ikot Ekpene, Akwa Ibom
+Salem University, Lokoja | Kogi
+Glorious Vision University, Ogwa, Edo State
+Southwestern University, Okun-Owa | Ogun
+Summit University, Offa | Kwara
+Tansian University, Umunya | Anambra
+University of Mkar, Mkar | Benue
+Veritas University, Abuja | FCT
+Wellspring University, Evbuobanosa, Edo State
+Wesley University, Ondo | Ondo
+Western Delta University, Oghara, Delta State
+Christopher University, Mowe | Ogun
+Kola Daisi University, Ibadan, Oyo State
+Anchor University, Ayobo, Lagos State
+Dominican University, Ibadan, Oyo State
+Legacy University, Okija, Anambra State
+Arthur Jarvis University, Akpabuyo, Cross River State
+Ojaja University, Eiyenkorin, Kwara State
+Coal City University, Enugu State
+Clifford University, Owerrinta, Abia State
+Spiritan University, Nneochi, Abia State
+Precious Cornerstone University, Ibadan | Oyo
+PAMO University of Medical Sciences, Port Harcourt | Rivers
+Atiba University, Oyo | Oyo
+Eko University of Medical and Health Sciences, Ijanikin, Lagos
+Skyline University, Kano | Kano
+Greenfield University, Kaduna | Kaduna
+Dominion University, Ibadan, Oyo State
+Trinity University, Ogun State
+Westland University, Iwo, Osun State
+Topfaith University, Mkpatak, Akwa Ibom State
+Thomas Adewumi University, Oko-Irese, Kwara State
+Maranatha University, Mgbidi, Imo State
+Ave Maria University, Piyanko, Nasarawa State
+Al-Istiqama University, Sumaila, Kano State
+Mudiame University, Irrua, Edo State
+Havilla University, Nde-Ikom, Cross River State
+Claretian University of Nigeria, Nekede, Imo State
+NOK University, Kachia, Kaduna State
+Karl Kumm University, Vom, Plateau State
+James Hope University, Lagos | Lagos
+Maryam Abacha American University of Nigeria, Kano State
+Capital City University, Kano State
+Ahman Pategi University, Kwara State
+University of Offa, Kwara State
+Mewar International University, Masaka, Nasarawa State
+Edusoko University, Bida, Niger State
+Philomath University, Kuje, Abuja
+Khadija University, Majia, Jigawa State
+Anan University, Kwall, Plateau State
+North Eastern University, Gombe | Gombe
+Al-Ansar University, Maiduguri, Borno
+Margaret Lawrence University, Umunede, Delta State
+Khalifa Isyaku Rabiu University, Kano | Kano
+Sports University, Idumuje-Ugboko, Delta State
+Baba Ahmed University, Kano State
+Saisa University of Medical Sciences and Technology, Sokoto State
+Nigerian British University, Asa, Abia State
+Peter University, Achina-Onneh, Anambra State
+Newgate University, Minna, Niger State
+European University of Nigeria, Duboyi, FCT
+NorthWest University, Sokoto State
+Rayhaan University, Kebbi
+Muhammad Kamalud-Deen University, Kwara
+Sam Maris University, Ondo | Ondo
+Aletheia University, Ago-Iwoye, Ogun State
+Lux Mundi University, Umuahia, Abia State
+Maduka University, Ekwegbe, Enugu State
+PeaceLand University, Enugu State
+Amadeus University, Amizi, Abia State
+Vision University, Ikogbo, Ogun State
+Azman University, Kano State
+Huda University, Gusau, Zamfara State
+Franco British International University, Kaduna State
+Canadian University of Nigeria, Abuja
+Gerar University of Medical Sciences, Imope-Ijebu, Ogun State
+British Canadian University, Obudu, Cross River State
+Hensard University, Toru-Orua, Bayelsa State
+Amaj University, Kwali, Abuja
+Phoenix University, Agwada, Nasarawa State
+Wigwe University, Isiokpo, Rivers State
+Hillside University of Science and Technology, Okemesi, Ekiti State
+University on the Niger, Umunya, Anambra State
+Elrazi Medical University, Kano State
+Venite University, Iloro-Ekiti, Ekiti State
+Shanahan University, Onitsha, Anambra State
+The Duke Medical University, Calabar, Cross River State
+Mercy Medical University, Iwo | Osun
+Cosmopolitan University, Abuja
+Miva Open University, Abuja
+Iconic Open University, Sokoto State
+West Midlands Open University, Ibadan, Oyo State
+Al-Muhibbah Open University, Abuja
+El-Amin University, Minna, Niger State
+College of Petroleum and Energy Studies, Kaduna State
+Jewel University, Gombe State
+Prime University, Kuje, Abuja
+Nigerian University of Technology and Management, Apapa, Lagos State
+Al-Bayan University, Ankpa, Kogi State
+Lighthouse University, Evbuobanosa, Edo State
+African University of Economics, Abuja
+New City University, Ayetoro, Ogun State
+University of Fortune, Igbotako, Ondo State
+Eranova University, Abuja
+Minaret University, Ikirun, Osun State
+Abdulrasaq Abubakar Toyin University, Ganmo, Ilorin, Kwara State
+Southern Atlantic University, Uyo, Akwa Ibom State
+Lens University, Ilemona, Kwara State
+Monarch University, Iyesi-Ota, Ogun State
+Tonnie Iredia University of Communication, Benin City, Edo State
+Isaac Balami University of Aeronautics and Management, Lagos State
+Kevin Eze University, Mgbowo, Enugu State
