@@ -8,15 +8,23 @@ from apps.agents import engine
 
 class Command(BaseCommand):
     help = (
-        "Database-polling agent worker. Runs queued tasks and recovers abandoned ones without "
-        "Redis or Celery. Meant for local development (works on Windows); production uses Celery."
+        "Database-polling agent worker. Runs queued tasks and recovers abandoned ones; needs no Redis. "
+        "Normally started for you by `manage.py up`. A Celery deployment can be used instead at larger scale."
     )
 
     def add_arguments(self, parser):
         parser.add_argument("--interval", type=float, default=2.0, help="Seconds between polls")
         parser.add_argument("--once", action="store_true", help="Process what is due, then exit")
+        parser.add_argument("--reload", action="store_true", help="Restart automatically when code or backend/.env changes (dev)")
 
-    def handle(self, *args, interval, once, **options):
+    def handle(self, *args, interval, once, reload=False, **options):
+        if reload and not once:
+            from django.utils import autoreload
+
+            return autoreload.run_with_reloader(self.work, interval, once)
+        return self.work(interval, once)
+
+    def work(self, interval, once):
         self.stdout.write("agent_worker polling the database. Ctrl+C to stop.")
         while True:
             try:

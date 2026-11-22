@@ -24,34 +24,30 @@ cd backend
 python -m pip install -r requirements\base.txt
 python manage.py migrate
 python manage.py seed_reference_data
-python manage.py test tests
 python manage.py createsuperuser
-python manage.py runserver
+python manage.py up 8005
 ```
 
-In a second terminal, run the agent worker (polls the database):
+`up` starts the web server and the agent worker together. Both restart themselves when code or
+`backend/.env` changes, so there is nothing to restart by hand. Ctrl+C stops both.
 
-```
-cd backend
-python manage.py agent_worker
-```
-
-Web app: http://127.0.0.1:8000/ · API docs: http://127.0.0.1:8000/api/v1/docs/ · Django admin: http://127.0.0.1:8000/admin/
-
+Web app: http://127.0.0.1:8005/ · API docs: /api/v1/docs/ · Django admin: /admin/
 The account from `createsuperuser` signs in to the web app as the platform admin.
 
-## Run like production
+## Run on a host
 
-Set `DATABASE_URL` and `REDIS_URL` (see `backend/.env.example`), then run three processes:
+One start command: `python manage.py up` (also in `backend/Procfile`). With
+`NEXINTERN_ENV=production` it applies migrations, collects static files, then runs gunicorn and
+the agent worker side by side and starts either one again if it exits. Install
+`requirements/production.txt`. Required settings: `DJANGO_SECRET_KEY`, `DATABASE_URL`
+(PostgreSQL), `ALLOWED_HOSTS`; the host supplies `PORT`. No Redis is needed: the worker reads
+tasks from the database. The host must keep the process running all the time (a plan that
+sleeps when idle would pause searches).
 
-```
-gunicorn config.wsgi                        # web
-celery -A config worker -l INFO             # agent workers (on Windows add --pool=solo)
-celery -A config beat -l INFO               # recovery sweep
-```
+Still to do before a public launch: cloud file storage for uploads (they are on local disk).
 
-`scripts/worker_kill_test.sh` proves crash recovery on a real PostgreSQL + Redis + Celery
-stack by killing a worker mid-task (Linux/macOS).
+`scripts/worker_kill_test.sh` proves crash recovery on PostgreSQL + Redis + Celery (the
+optional larger-scale setup); `scripts/browser_walkthrough.py` drives the web app end to end.
 
 ## API so far
 

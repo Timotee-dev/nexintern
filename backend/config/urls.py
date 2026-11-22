@@ -35,9 +35,16 @@ def webapp(request, *args, **kwargs):
     return response
 
 
+def asset(request, path):
+    """Web app files. `no-cache` makes the browser check for a newer copy every time, so an update shows at once."""
+    response = serve(request, path, document_root=settings.WEBAPP_DIR / "assets")
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include(v1)),
-    re_path(r"^assets/(?P<path>.*)$", serve, {"document_root": settings.WEBAPP_DIR / "assets"}),
+    re_path(r"^assets/(?P<path>.*)$", asset),
     re_path(r"^(?!api/|admin/|assets/).*$", webapp),
 ]

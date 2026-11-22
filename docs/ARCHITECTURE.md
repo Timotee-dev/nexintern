@@ -128,6 +128,13 @@ A company that only a web search vouches for carries that provenance (`company_v
 method `web_search`) and passes an "is this an employer" gate that admin-added and
 employer-registered companies skip. Employer self-registration remains but is not the supply.
 
+**D22. One command runs it, and it looks after itself.** `manage.py up` starts the web server
+and the agent worker together. In dev both reload on code or `.env` changes; in production it
+migrates, then supervises gunicorn and the worker and restarts whichever exits. The worker
+polls PostgreSQL directly, so the smallest deployment is one always-on process plus a database.
+Celery and Redis remain supported for when one worker is not enough. Web app files are served
+with `Cache-Control: no-cache`, so a browser never keeps showing an older version.
+
 ## 3. Deviations from the brief, and why
 
 | Brief | What was done | Why |
