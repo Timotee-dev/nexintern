@@ -1,17 +1,19 @@
 from unittest import mock
 
+from django.conf import settings
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from apps.agents.models import TaskStatus
 from apps.applications.models import Application
+from apps.companies.models import CompanyContact
 from apps.companies import discovery, fetcher
 from apps.companies.models import Company
 
 from .base import PlacementBase
 from .test_companies import FakeResponse, FakeWeb
 
-SEARCH_ON = {"SEARCH_PROVIDER": "tavily", "SEARCH_API_KEY": "key", "FETCH_MIN_INTERVAL_SECONDS": 0}
+SEARCH_ON = {"PLACEMENT_NATIONWIDE": False, "SEARCH_PROVIDER": "tavily", "SEARCH_API_KEY": "key", "FETCH_MIN_INTERVAL_SECONDS": 0}
 
 RESULTS = [
     {"title": "Careers | Acme Engineering", "url": "https://acme-eng.com.ng/careers", "content": "Join Acme Engineering in Lagos."},
@@ -25,7 +27,7 @@ RESULTS = [
 SITES = {
     "https://acme-eng.com.ng": FakeResponse('<title>Acme Engineering</title><p>Engineering firm based in Lagos.</p><a href="/careers">Careers</a>'),
     "https://acme-eng.com.ng/careers": FakeResponse("<title>Careers</title><p>We welcome industrial training students each year. Write to hr@acme-eng.com.ng</p>"),
-    "https://naijatechdaily.example": FakeResponse('<title>Naija Tech Daily</title><p>Latest gadget news and reviews.</p><a href="mailto:editor@naijatechdaily.example">Contact</a>'),
+    "https://naijatechdaily.example": FakeResponse('<title>Naija Tech Daily</title><p>Latest gadget news and reviews from Nigeria.</p><a href="mailto:editor@naijatechdaily.example">Contact</a>'),
     "https://quietsystems.example": FakeResponse("<title>Quiet Systems</title><p>We are hiring. See our careers page. Lagos office.</p>"),
 }
 
@@ -46,17 +48,71 @@ class DiscoveryTests(PlacementBase):
 
     def test_queries_come_only_from_the_profile(self):
         queries = discovery.queries_for({"placement_type": "SIWES", "states": ["Lagos", "Ondo"], "industries": ["Technology"]}, "Computer Science")
-        self.assertEqual(queries[0], "Technology companies in Lagos Nigeria SIWES industrial training students")
-        self.assertIn("Technology companies in Ondo Nigeria SIWES industrial training students", queries)
+        self.assertEqual(queries[0], "Technology company Lagos Nigeria official website careers internship")
+        self.assertIn("Technology company Ondo Nigeria official website careers internship", queries)
         self.assertTrue(any("Computer Science" in q for q in queries))
-        self.assertLessEqual(len(queries), 4)
+        self.assertLessEqual(len(queries), settings.DISCOVERY_MAX_QUERIES)
+
+    def test_a_state_named_in_the_request_is_searched_in_depth_town_by_town(self):
+        with override_settings(DISCOVERY_FOCUS_QUERIES=60), provider() as search:
+            task = self.find(request_text="software engineering roles in Ondo State")
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        queries = [c.kwargs["json"]["query"] for c in search.call_args_list if "query" in c.kwargs["json"]]
+        self.assertGreaterEqual(len(queries), 40)
+        self.assertTrue(all("Ondo" in q or "Nigeria" in q for q in queries[:30]))
+        for town in ("Akure", "Owo", "Ikare", "Okitipupa"):
+            self.assertTrue(any(town in q for q in queries), town)
+        self.assertTrue(any("hospitals" in q for q in queries) and any("software and IT" in q for q in queries))  # small and large kinds
+        check = next(s for s in task.steps.all() if s.name == "check_profile").output
+        self.assertEqual((check["states"], check["focus"]), (["Ondo"], True))  # the request overrides the saved states
+
+    def test_a_thin_state_widens_to_the_rest_of_nigeria_instead_of_coming_back_empty(self):
+        with override_settings(DISCOVERY_FOCUS_MIN=25), provider():
+            task = self.find(request_text="internship in Ondo State")
+        discover = next(s for s in task.steps.all() if s.name == "discover").output
+        self.assertTrue(discover["widened"])
+        self.assertIn("widened to the rest of Nigeria", discover["note"])
+
+    def test_a_site_we_cannot_fetch_still_counts_when_the_search_service_already_read_it(self):
+        blocked = [{"title": "Kente Systems Akure", "url": "https://kentesystems.example/", "content": "IT firm in Akure",
+                    "raw_content": "Kente Systems. We take interns every year. Write to careers@kentesystems.example or press@someoneelse.com"}]
+        with provider(blocked):  # the fake web has no kentesystems.example, so our own fetch fails
+            task = self.find()
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        application = Application.objects.get()
+        self.assertEqual(application.opportunity.application_email, "careers@kentesystems.example")  # its own domain only, never someone else's
+        self.assertFalse(CompanyContact.objects.filter(value="press@someoneelse.com").exists())
+
+    def test_when_our_own_fetch_fails_the_search_service_reads_the_contact_page(self):
+        leads = [{"title": "Ondo Farms Ltd", "url": "https://ondofarms.example/", "content": "Farm in Ondo"}]
+        extract = {"results": [{"url": "https://ondofarms.example/contact", "raw_content": "Contact us: hr@ondofarms.example. Join our team."}]}
+
+        def post(url, **kwargs):
+            body = extract if url.endswith("/extract") else {"results": leads}
+            return mock.Mock(status_code=200, json=lambda: body)
+
+        with mock.patch.object(discovery.requests, "post", side_effect=post):
+            task = self.find()
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        self.assertEqual(Application.objects.get().opportunity.application_email, "hr@ondofarms.example")
+
+    def test_a_failing_ai_check_never_throws_an_organisation_away(self):
+        from apps.agents.engine import RetryableError
+        from apps.ai_engine import llm
+        def complete(purpose, *args, **kwargs):
+            raise RetryableError("down") if purpose == "employer_site_check" else llm.LLMUnavailable("off")  # everything else falls back to templates
+
+        with mock.patch.object(llm, "configured", return_value=True), mock.patch.object(llm, "complete", side_effect=complete), provider():
+            task = self.find()
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        self.assertEqual(Application.objects.get().opportunity.company.name, "Acme Engineering")  # fixed rule applied instead
 
     def test_the_agent_finds_a_company_nobody_added_and_prepares_an_application(self):
         self.assertEqual(Company.objects.count(), 0)  # nothing was added by an admin or an employer
         with provider() as search:
             task = self.find()
         self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
-        self.assertEqual(search.call_args_list[0].kwargs["json"]["query"].split(" companies")[0], "Technology")
+        self.assertEqual(search.call_args_list[0].kwargs["json"]["query"].split(" company")[0], "Technology")
         application = Application.objects.get()
         opportunity = application.opportunity
         self.assertEqual((opportunity.company.name, opportunity.application_email), ("Acme Engineering", "hr@acme-eng.com.ng"))
@@ -110,8 +166,8 @@ class DiscoveryTests(PlacementBase):
 
     @override_settings(LLM_API_KEY="k", LLM_MODEL_SMALL="small")
     def test_with_ai_on_a_publisher_is_set_aside_even_if_it_mentions_internships(self):
-        SITES["https://naijatechdaily.example"] = FakeResponse('<p>News. Internship tips weekly.</p><a href="mailto:editor@naijatechdaily.example">x</a>')
-        self.addCleanup(SITES.__setitem__, "https://naijatechdaily.example", FakeResponse("<p>Latest gadget news.</p>"))
+        SITES["https://naijatechdaily.example"] = FakeResponse('<p>Nigeria news. Internship tips weekly.</p><a href="mailto:editor@naijatechdaily.example">x</a>')
+        self.addCleanup(SITES.__setitem__, "https://naijatechdaily.example", FakeResponse("<p>Latest gadget news from Nigeria.</p>"))
 
         def model(_model, messages, _max, **_options):
             text = messages[1]["content"]
@@ -124,3 +180,25 @@ class DiscoveryTests(PlacementBase):
         reasons = {x["company"]: x["reason"] for x in task.result["search"]["set_aside"]}
         self.assertIn("not an organisation that hosts students", reasons["Naija Tech Daily"])
         self.assertEqual([a.opportunity.company.name for a in Application.objects.all()], ["Acme Engineering"])
+
+
+class DirectoryFilterTests(SimpleTestCase):
+    def test_directories_and_business_news_are_not_employers(self):
+        from apps.companies.discovery import Lead, usable_domain
+        for url in ("https://rocketreach.co/x", "https://tracxn.com/d/y", "https://stocktitan.net/z", "https://africa.businessinsider.com/a"):
+            self.assertIsNone(usable_domain(Lead("Some Firm", url, "")))
+        self.assertIsNone(usable_domain(Lead("Acme Ltd company profile and email address", "https://acme.ng", "")))
+        self.assertEqual(usable_domain(Lead("Acme Technologies", "https://acme.ng", "")), "acme.ng")
+
+
+class PlacesTests(SimpleTestCase):
+    def test_states_are_read_from_the_students_own_words(self):
+        from apps.companies.places import states_in
+        self.assertEqual(states_in("software engineering roles in Ondo State or Lagos"), ["Ondo", "Lagos"])
+        self.assertEqual(states_in("anything in FCT please"), ["Abuja"])
+        self.assertEqual(states_in("somewhere in Nigeria"), [])  # 'Niger' is not inside 'Nigeria'
+
+    def test_every_state_has_towns_to_search(self):
+        from apps.companies.places import TOWNS
+        self.assertGreaterEqual(len(TOWNS), 37)
+        self.assertTrue(all(len(t) >= 3 for t in TOWNS.values()))

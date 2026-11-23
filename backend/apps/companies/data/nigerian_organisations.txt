@@ -1,0 +1,173 @@
+# name | website domain | sector | state
+# Well-known Nigerian organisations used as starting points. Being on this list says NOTHING about taking students:
+# each site is still read, and only an organisation whose own site shows a public contact address becomes an application.
+Guaranty Trust Bank | gtbank.com | Banking | Lagos
+Access Bank | accessbankplc.com | Banking | Lagos
+Zenith Bank | zenithbank.com | Banking | Lagos
+First Bank of Nigeria | firstbanknigeria.com | Banking | Lagos
+United Bank for Africa | ubagroup.com | Banking | Lagos
+Fidelity Bank | fidelitybank.ng | Banking | Lagos
+Stanbic IBTC | stanbicibtcbank.com | Banking | Lagos
+Sterling Bank | sterling.ng | Banking | Lagos
+Wema Bank | wemabank.com | Banking | Lagos
+Unity Bank | unitybankng.com | Banking | Lagos
+Polaris Bank | polarisbanklimited.com | Banking | Lagos
+FCMB | fcmb.com | Banking | Lagos
+Keystone Bank | keystonebankng.com | Banking | Lagos
+Providus Bank | providusbank.com | Banking | Lagos
+Titan Trust Bank | titantrustbank.com | Banking | Lagos
+Ecobank Nigeria | ecobank.com | Banking | Lagos
+Union Bank | unionbankng.com | Banking | Lagos
+Heritage Bank | hbng.com | Banking | Lagos
+Jaiz Bank | jaizbankplc.com | Banking | Abuja
+Central Bank of Nigeria | cbn.gov.ng | Government | Abuja
+Nigeria Deposit Insurance Corporation | ndic.gov.ng | Government | Abuja
+Flutterwave | flutterwave.com | Fintech | Lagos
+Paystack | paystack.com | Fintech | Lagos
+Interswitch | interswitchgroup.com | Fintech | Lagos
+Moniepoint | moniepoint.com | Fintech | Lagos
+OPay | opay-inc.com | Fintech | Lagos
+Kuda | kuda.com | Fintech | Lagos
+PiggyVest | piggyvest.com | Fintech | Lagos
+Cowrywise | cowrywise.com | Fintech | Lagos
+Paga | mypaga.com | Fintech | Lagos
+Remita | remita.net | Fintech | Lagos
+Teamapt | teamapt.com | Fintech | Lagos
+Andela | andela.com | Software | Lagos
+Jumia Nigeria | jumia.com.ng | E-commerce | Lagos
+Konga | konga.com | E-commerce | Lagos
+Termii | termii.com | Software | Lagos
+Systemspecs | systemspecs.com.ng | Software | Lagos
+Softcom | softcom.com.ng | Software | Lagos
+Galaxy Backbone | galaxybackbone.com.ng | Telecoms | Abuja
+MTN Nigeria | mtn.ng | Telecoms | Lagos
+Airtel Nigeria | airtel.com.ng | Telecoms | Lagos
+Globacom | gloworld.com | Telecoms | Lagos
+9mobile | 9mobile.com.ng | Telecoms | Lagos
+Smile Communications | smile.com.ng | Telecoms | Lagos
+MainOne | mainone.net | Telecoms | Lagos
+IHS Towers | ihstowers.com | Telecoms | Lagos
+Nigerian Communications Commission | ncc.gov.ng | Government | Abuja
+NITDA | nitda.gov.ng | Government | Abuja
+National Identity Management Commission | nimc.gov.ng | Government | Abuja
+Federal Inland Revenue Service | firs.gov.ng | Government | Abuja
+NNPC Limited | nnpcgroup.com | Oil and gas | Abuja
+Shell Nigeria | shell.com.ng | Oil and gas | Rivers
+TotalEnergies Nigeria | totalenergies.ng | Oil and gas | Lagos
+Seplat Energy | seplatenergy.com | Oil and gas | Lagos
+Oando | oandoplc.com | Oil and gas | Lagos
+Conoil | conoilplc.com | Oil and gas | Lagos
+MRS Oil Nigeria | mrsoilnigeria.com | Oil and gas | Lagos
+Eterna | eternaplc.com | Oil and gas | Lagos
+Nigerian Content Development and Monitoring Board | ncdmb.gov.ng | Government | Bayelsa
+Dangote Group | dangote.com | Manufacturing | Lagos
+Dangote Cement | dangotecement.com | Manufacturing | Lagos
+Dangote Sugar | dangotesugar.com.ng | Manufacturing | Lagos
+BUA Group | buagroup.com | Manufacturing | Lagos
+BUA Foods | buafoodsplc.com | Manufacturing | Lagos
+Lafarge Africa | lafarge.com.ng | Manufacturing | Lagos
+Flour Mills of Nigeria | fmnplc.com | Manufacturing | Lagos
+Nigerian Breweries | nbplc.com | Manufacturing | Lagos
+Guinness Nigeria | guinness-nigeria.com | Manufacturing | Lagos
+Nestle Nigeria | nestle-cwa.com | Manufacturing | Lagos
+Unilever Nigeria | unilever-nigeria.com | Manufacturing | Lagos
+PZ Cussons Nigeria | pzcussons.com | Manufacturing | Lagos
+Cadbury Nigeria | cadburynigeria.com | Manufacturing | Lagos
+Cutix | cutixgroup.com | Manufacturing | Anambra
+Innoson Vehicle Manufacturing | innosonvehicles.com | Manufacturing | Anambra
+Honeywell Group | honeywellgroup.com | Manufacturing | Lagos
+Olam Nigeria | olamgroup.com | Agriculture | Lagos
+Notore Chemical | notore.com | Agriculture | Rivers
+Okomu Oil Palm | okomunigeria.com | Agriculture | Edo
+Presco | presco-plc.com | Agriculture | Edo
+Livestock Feeds | livestockfeedsplc.com | Agriculture | Lagos
+Chi Limited | chilimited.com | Agriculture | Lagos
+Julius Berger Nigeria | julius-berger.com | Construction | Abuja
+Arab Contractors Nigeria | arabcontractors.com | Construction | Lagos
+Setraco | setraco.com | Construction | Abuja
+Chicason Group | chicasongroup.com | Construction | Lagos
+Cappa and D'Alberto | cappa-dalberto.com | Construction | Lagos
+Eko Electricity Distribution | ekedp.com | Power | Lagos
+Ikeja Electric | ikejaelectric.com | Power | Lagos
+Abuja Electricity Distribution | abujaelectricity.com | Power | Abuja
+Transmission Company of Nigeria | tcn.org.ng | Power | Abuja
+Nigerian Electricity Regulatory Commission | nerc.gov.ng | Government | Abuja
+Rural Electrification Agency | rea.gov.ng | Government | Abuja
+Air Peace | flyairpeace.com | Aviation | Lagos
+Arik Air | arikair.com | Aviation | Lagos
+Nigerian Airspace Management Agency | nama.gov.ng | Aviation | Lagos
+Federal Airports Authority of Nigeria | faan.gov.ng | Aviation | Abuja
+Nigerian Ports Authority | nigerianports.gov.ng | Logistics | Lagos
+Nigerian Railway Corporation | nrc.gov.ng | Logistics | Lagos
+Tincan Island Port | ticportng.com | Logistics | Lagos
+Gokada | gokada.ng | Logistics | Lagos
+Kobo360 | kobo360.com | Logistics | Lagos
+Sahel Capital | sahelcapital.com | Finance | Lagos
+Leadway Assurance | leadway.com | Insurance | Lagos
+AIICO Insurance | aiicoplc.com | Insurance | Lagos
+AXA Mansard | axamansard.com | Insurance | Lagos
+Custodian Investment | custodianplc.com.ng | Insurance | Lagos
+Cornerstone Insurance | cornerstone.com.ng | Insurance | Lagos
+Nigerian Exchange Group | ngxgroup.com | Finance | Lagos
+FBN Holdings | fbnholdings.com | Finance | Lagos
+Chapel Hill Denham | chapelhilldenham.com | Finance | Lagos
+Stanbic IBTC Asset Management | stanbicibtcassetmanagement.com | Finance | Lagos
+Channels Television | channelstv.com | Media | Lagos
+Arise News | arise.tv | Media | Lagos
+TVC Communications | tvcnews.tv | Media | Lagos
+Nigerian Television Authority | nta.ng | Media | Abuja
+Punch Nigeria | punchng.com | Media | Lagos
+The Guardian Nigeria | guardian.ng | Media | Lagos
+Cool FM Nigeria | coolfm.ng | Media | Lagos
+Computer Warehouse Group | cwg-plc.com | Software | Lagos
+Data Pro Nigeria | datapronigeria.com | Software | Lagos
+Zinox Technologies | zinoxtechnologies.com | Hardware | Lagos
+Omatek Ventures | omatek.com | Hardware | Lagos
+Lagos State Government | lagosstate.gov.ng | Government | Lagos
+Lagos State Internal Revenue Service | lirs.gov.ng | Government | Lagos
+Ogun State Government | ogunstate.gov.ng | Government | Ogun
+Ondo State Government | ondostate.gov.ng | Government | Ondo
+Federal Ministry of Communications | fmcide.gov.ng | Government | Abuja
+National Bureau of Statistics | nigerianstat.gov.ng | Government | Abuja
+Nigerian Meteorological Agency | nimet.gov.ng | Government | Abuja
+National Space Research and Development Agency | nasrda.gov.ng | Government | Abuja
+Nigerian Customs Service | customs.gov.ng | Government | Abuja
+Lagos University Teaching Hospital | luth.gov.ng | Health | Lagos
+Reliance HMO | reliancehmo.com | Health | Lagos
+Hygeia HMO | hygeiahmo.com | Health | Lagos
+Avon Medical | avonhealthcare.com | Health | Lagos
+Lagoon Hospitals | lagoonhospitals.com | Health | Lagos
+Evercare Hospital Lekki | evercarelagos.com | Health | Lagos
+Emzor Pharmaceutical | emzorpharma.com | Health | Lagos
+Fidson Healthcare | fidson.com | Health | Lagos
+May and Baker Nigeria | may-baker.com | Health | Lagos
+GlaxoSmithKline Nigeria | gsk-nigeria.com | Health | Lagos
+Transcorp Hotels | transcorphotels.com | Hospitality | Abuja
+Eko Hotels | ekohotels.com | Hospitality | Lagos
+Shoprite Nigeria | shoprite.com.ng | Retail | Lagos
+Spar Nigeria | spar.ng | Retail | Lagos
+Ebeano Supermarket | ebeanosupermarket.com | Retail | Lagos
+Sunrise Farms | sunrisefarms.ng | Agriculture | Ogun
+Babban Gona | babbangona.com | Agriculture | Kaduna
+Thrive Agric | thriveagric.com | Agriculture | Lagos
+Farmcrowdy | farmcrowdy.com | Agriculture | Lagos
+Bank of Industry | boi.ng | Banking | Lagos
+Development Bank of Nigeria | devbankng.com | Banking | Lagos
+Nigerian Stock Exchange Registrars | meristemregistrars.com | Finance | Lagos
+Trade Depot | tradedepot.co | E-commerce | Lagos
+Bumpa | bumpa.shop | Software | Lagos
+Carrot | carrotng.com | Fintech | Lagos
+Brass | getbrass.co | Fintech | Lagos
+Eden Life | edenlife.ng | Services | Lagos
+Mono | mono.co | Fintech | Lagos
+Prembly | prembly.com | Software | Lagos
+Smartflowtech | smartflowtech.com | Software | Lagos
+Venture Garden Group | venturegardengroup.com | Software | Lagos
+Ogun State Internal Revenue Service | ogunrevenue.gov.ng | Government | Ogun
+Kaduna Electric | kadunaelectric.com | Power | Kaduna
+Kano Electricity Distribution | kedco.ng | Power | Kano
+Enugu Electricity Distribution | enugudisco.com | Power | Enugu
+Port Harcourt Electricity Distribution | phed.com.ng | Power | Rivers
+Benin Electricity Distribution | bedcpower.com | Power | Edo
+Ibadan Electricity Distribution | ibedc.com | Power | Oyo
+Yola Electricity Distribution | yedc.com.ng | Power | Adamawa

@@ -226,11 +226,18 @@ MATCH_WEIGHTS.update(json.loads(os.environ.get("MATCH_WEIGHTS", "{}")))
 # SEARCH_PROVIDER: "tavily", "serper" or "brave", with that provider's API key. Empty = off.
 SEARCH_PROVIDER = os.environ.get("SEARCH_PROVIDER", "").lower()
 SEARCH_API_KEY = os.environ.get("SEARCH_API_KEY", "")
-SEARCH_DAILY_LIMIT = int(os.environ.get("SEARCH_DAILY_LIMIT", 100))  # searches per day, all students together
-DISCOVERY_MAX_QUERIES = int(os.environ.get("DISCOVERY_MAX_QUERIES", 4))  # per placement search
-DISCOVERY_MAX_COMPANIES = int(os.environ.get("DISCOVERY_MAX_COMPANIES", 6))  # new companies per placement search
-PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 5))
-PLACEMENT_MAX_RESEARCH = int(os.environ.get("PLACEMENT_MAX_RESEARCH", 8))
+EMAIL_DAILY_SEND_LIMIT = int(os.environ.get("EMAIL_DAILY_SEND_LIMIT", 40))  # per student; keeps a personal Gmail account from being flagged
+SEARCH_DAILY_LIMIT = int(os.environ.get("SEARCH_DAILY_LIMIT", 400))  # searches per day, all students together
+DISCOVERY_MAX_QUERIES = int(os.environ.get("DISCOVERY_MAX_QUERIES", 24))  # per placement search (one per sector, rotated each run)
+DISCOVERY_MAX_COMPANIES = int(os.environ.get("DISCOVERY_MAX_COMPANIES", 80))  # new companies per placement search
+DISCOVERY_FOCUS_QUERIES = int(os.environ.get("DISCOVERY_FOCUS_QUERIES", 60))  # per search when the request names a state: every town, every kind of organisation
+DISCOVERY_FOCUS_MIN = int(os.environ.get("DISCOVERY_FOCUS_MIN", 25))  # fewer organisations than this in the named state: widen to all of Nigeria
+DISCOVERY_HARVEST_PAGES = int(os.environ.get("DISCOVERY_HARVEST_PAGES", 10))  # business-list pages mined for small organisations per search
+DISCOVERY_SEED_COMPANIES = int(os.environ.get("DISCOVERY_SEED_COMPANIES", 40))  # from the built-in list of Nigerian organisations, per search
+PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 30))
+PLACEMENT_MAX_RESEARCH = int(os.environ.get("PLACEMENT_MAX_RESEARCH", 150))  # company websites read per search
+PLACEMENT_RESEARCH_TARGET = int(os.environ.get("PLACEMENT_RESEARCH_TARGET", 40))  # stop reading once this many organisations have a contact address
+PLACEMENT_NATIONWIDE = os.environ.get("PLACEMENT_NATIONWIDE", "true").lower() != "false"  # look all over Nigeria, preferred states first
 PLACEMENT_MIN_SCORE = float(os.environ.get("PLACEMENT_MIN_SCORE", 35))
 RESEARCH_FRESH_DAYS = int(os.environ.get("RESEARCH_FRESH_DAYS", 14))
 APPROVAL_VALID_DAYS = int(os.environ.get("APPROVAL_VALID_DAYS", 14))
@@ -266,8 +273,8 @@ AGENT_REDISPATCH_GRACE_SECONDS = int(os.environ.get("AGENT_REDISPATCH_GRACE_SECO
 AGENT_MAX_RETRIES = int(os.environ.get("AGENT_MAX_RETRIES", 5))
 AGENT_RETRY_BASE_SECONDS = int(os.environ.get("AGENT_RETRY_BASE_SECONDS", 15))
 AGENT_RETRY_MAX_SECONDS = int(os.environ.get("AGENT_RETRY_MAX_SECONDS", 900))
-AGENT_MAX_RUNTIME_SECONDS = int(os.environ.get("AGENT_MAX_RUNTIME_SECONDS", 3600))
-AGENT_MAX_TOOL_CALLS = int(os.environ.get("AGENT_MAX_TOOL_CALLS", 200))
+AGENT_MAX_RUNTIME_SECONDS = int(os.environ.get("AGENT_MAX_RUNTIME_SECONDS", 10800))
+AGENT_MAX_TOOL_CALLS = int(os.environ.get("AGENT_MAX_TOOL_CALLS", 2500))
 
 # --- Security ----------------------------------------------------------------
 if PRODUCTION:

@@ -1,3 +1,7 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -119,6 +123,37 @@ class ApprovalViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         audit("agent.approval.approve" if approve else "agent.approval.reject", actor=request.user, target=approval,
               request=request, payload_hash=approval.payload_hash)
         return Response(ApprovalSerializer(approval).data)
+
+    @action(detail=False, methods=["get"], url_path="batch-summary")
+    def batch_summary(self, request):
+        """What approve-all would do right now: how many are waiting, how many fit under today's send limit."""
+        return Response(self._batch(request.user))
+
+    @action(detail=False, methods=["post"], url_path="approve-all")
+    def approve_all(self, request):
+        """
+        Approve every waiting application, up to today's send limit. Each approval is still bound to the exact
+        message and attachments the student was shown; whatever does not fit today stays waiting.
+        """
+        info = self._batch(request.user)
+        approved = 0
+        for approval in AgentApproval.objects.filter(user=request.user, kind="application_submission", status=AgentApproval.Status.PENDING).order_by("created_at")[: info["can_approve_now"]]:
+            try:
+                engine.decide_approval(approval, request.user, True, "Approved in a batch")
+            except engine.ControlError:
+                continue
+            audit("agent.approval.approve", actor=request.user, target=approval, request=request, payload_hash=approval.payload_hash)
+            approved += 1
+        return Response({**self._batch(request.user), "approved_now": approved})
+
+    @staticmethod
+    def _batch(user):
+        waiting = AgentApproval.objects.filter(user=user, kind="application_submission", status=AgentApproval.Status.PENDING).count()
+        sent_today = AgentApproval.objects.filter(user=user, kind="application_submission", status=AgentApproval.Status.APPROVED,
+                                                  decided_at__gte=timezone.now() - timedelta(hours=24)).count()
+        room = max(0, settings.EMAIL_DAILY_SEND_LIMIT - sent_today)
+        return {"waiting": waiting, "daily_limit": settings.EMAIL_DAILY_SEND_LIMIT, "approved_last_24h": sent_today,
+                "can_approve_now": min(waiting, room)}
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):

@@ -77,17 +77,25 @@ function taskCard(task, reload) {
 export function assistant() {
   let live = false;
   const node = page("Placement assistant", async (reload) => {
-    const [profile, tasks] = await Promise.all([api("/students/me/"), api("/agents/tasks/")]);
+    const [profile, tasks, batch] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), api("/approvals/batch-summary/")]);
     const shown = tasks.results.filter((t) => t.workflow !== "applications.submit");
     live = shown.some((t) => ACTIVE.includes(t.status));
     const blocked = profile.missing.length > 0;
     const start = form([
       { name: "request_text", label: "What placement do you need?", type: "textarea", rows: 3,
         placeholder: "I need a six-month SIWES placement in Lagos or Ondo. I'm interested in software engineering.",
-        hint: "Your saved profile and preferences decide the search. This note is kept with the request." },
-      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 3, min: 1, max: 5 },
+        hint: "Name a state and the assistant searches it town by town, big and small organisations alike, and widens to the rest of Nigeria only if that state comes up short. Leave it empty to search all of Nigeria." },
+      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 25, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
     ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: v }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
     return [
+      batch.waiting ? h("div", { class: "notice good" },
+        h("p", {}, `${batch.waiting} personal email${batch.waiting === 1 ? " is" : "s are"} written and waiting for you. Open them under Applications to read them first.`),
+        batch.can_approve_now ? h("button", { class: "btn primary", onclick: async () => {
+          const r = await post("/approvals/approve-all/", {});
+          toast(`Approved ${r.approved_now}. They are being sent now.` + (r.waiting ? ` ${r.waiting} more are waiting for tomorrow's limit (${r.daily_limit} a day keeps your Gmail safe).` : ""));
+          reload();
+        } }, `Approve and send ${batch.can_approve_now}`) : h("p", { class: "muted" }, `Today's limit of ${batch.daily_limit} emails is used. The rest can be approved tomorrow.`),
+      ) : null,
       blocked ? h("div", { class: "notice" }, "Finish your profile first: ", profile.missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : h("div", { class: "sheet" }, start),
       h("p", { class: "muted" }, "Searches run on NEXINTERN's servers. Closing the app, logging out or losing signal does not stop them."),
       shown.length ? shown.map((t) => taskCard(t, reload)) : empty("Nothing has run yet", "Your searches and their progress will appear here."),

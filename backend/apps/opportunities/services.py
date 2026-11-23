@@ -13,6 +13,24 @@ from .models import Opportunity, OpportunityLocation
 E = Opportunity.Evidence
 
 
+GOOD_BOXES = ("hr", "career", "careers", "jobs", "recruit", "recruitment", "talent", "intern", "internship", "siwes", "people", "hiring",
+              "info", "contact", "hello", "enquiries", "enquiry", "office", "admin", "mail", "business", "team")
+NEVER_BOXES = ("noreply", "no-reply", "donotreply", "privacy", "legal", "abuse", "press", "media", "security", "dpo", "complaints", "webmaster", "unsubscribe")
+
+
+def best_contact(contacts):
+    """Recruitment mailbox first, then a general company mailbox; never a no-reply, press or privacy address."""
+    usable = [c for c in contacts if not c.value.split("@")[0].lower().startswith(NEVER_BOXES)]
+    usable.sort(key=lambda c: 0 if c.value.split("@")[-1] == getattr(getattr(c, "company", None), "domain", None) else 1)  # its own address first
+    for c in usable:
+        if c.purpose == "recruitment":
+            return c
+    for c in usable:
+        if c.value.split("@")[0].lower() in GOOD_BOXES:
+            return c
+    return usable[0] if usable else None
+
+
 def ensure_speculative_opportunity(company):
     """
     A company we can write to but that has not advertised anything becomes one speculative
@@ -20,7 +38,7 @@ def ensure_speculative_opportunity(company):
     Returns None when there is no public email to apply to.
     """
     contacts = list(company.contacts.filter(kind=CompanyContact.Kind.EMAIL).select_related("source"))
-    contact = next((c for c in contacts if c.purpose == "recruitment"), contacts[0] if contacts else None)
+    contact = best_contact(contacts)
     existing = company.opportunities.filter(posted_by__isnull=True, kind__in=[Opportunity.Kind.SPECULATIVE, Opportunity.Kind.SIWES, Opportunity.Kind.INTERNSHIP]).first()
     if existing:
         if contact and not existing.application_email:

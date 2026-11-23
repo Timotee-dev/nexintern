@@ -141,6 +141,7 @@ class DocumentTests(PlacementBase):
         self.assertEqual((text, generation.purpose), (good, "application_email"))
 
 
+@override_settings(PLACEMENT_NATIONWIDE=False)
 class PlacementFlowTests(PlacementBase):
     def setUp(self):
         super().setUp()

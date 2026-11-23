@@ -50,8 +50,17 @@ def _fetch(ctx, url):
         raise RetryableError(str(exc)) from exc
 
 
+AT = re.compile(r"\s*[\[\(\{]\s*at\s*[\]\)\}]\s*|\s+\bat\b\s+(?=[a-z0-9-]+\s*(?:\[dot\]|\(dot\)|\.))", re.I)
+DOT = re.compile(r"\s*[\[\(\{]\s*dot\s*[\]\)\}]\s*", re.I)
+
+
+def deobfuscate(text: str) -> str:
+    """'info [at] firm [dot] com' is how people hide an address from bots; a person reads it as an address."""
+    return DOT.sub(".", AT.sub("@", text))
+
+
 def _read(page) -> dict:
-    emails = {e for e in page.emails + EMAIL.findall(page.text) if not e.lower().endswith(NOT_EMAIL_ENDINGS)}
+    emails = {e for e in page.emails + EMAIL.findall(deobfuscate(page.text)) if not e.lower().endswith(NOT_EMAIL_ENDINGS)}
     return {
         "url": page.url,
         "title": page.title,
@@ -119,7 +128,16 @@ def research_site(ctx, company) -> dict:
     """The whole read in one call, for workflows that research several companies in one step."""
     home = read_home(ctx, company)
     rest = read_pages(ctx, company, home["links"])
-    return save_findings(company, [home["home"], *rest["pages"]], rest["skipped"])
+    pages = [home["home"], *rest["pages"]]
+    if not any(p["emails"] for p in pages):
+        # No address on the pages it linked to: the usual contact pages are worth one try each.
+        base = company.website.rstrip("/")
+        tried = {p["url"].rstrip("/") for p in pages}
+        guesses = [u for u in (f"{base}/contact", f"{base}/contact-us") if u not in tried]
+        extra = read_pages(ctx, company, guesses)
+        pages += extra["pages"]
+        rest["skipped"] += extra["skipped"]
+    return save_findings(company, pages, rest["skipped"])
 
 
 def _home(ctx):

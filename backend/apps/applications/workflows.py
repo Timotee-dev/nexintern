@@ -31,6 +31,7 @@ from apps.opportunities import matching
 from apps.opportunities.models import Opportunity
 from apps.opportunities.services import classify_evidence, ensure_speculative_opportunity
 from apps.students.models import StudentDocument, StudentProfile
+from apps.students.management.commands.seed_reference_data import STATES
 from apps.students.services import missing_for_placement
 
 from . import documents
@@ -65,7 +66,11 @@ def _check_profile(ctx):
     if missing:
         raise PermanentError("Complete your profile first. Still needed: " + ", ".join(missing))
     preference = profile.preference
-    return {"states": preference.preferred_states, "industries": preference.preferred_industries,
+    asked = discovery.parse_request(ctx, str(ctx.input.get("request_text", "")))
+    focus = bool(asked["states"])  # the student named a state in their own words: that state first, in depth
+    nationwide = False if focus else ctx.input.get("nationwide", settings.PLACEMENT_NATIONWIDE)
+    return {"states": asked["states"] or preference.preferred_states, "roles": asked["roles"], "focus": focus,
+            "industries": preference.preferred_industries, "nationwide": bool(nationwide),
             "placement_type": preference.placement_type, "request": str(ctx.input.get("request_text", ""))[:2000]}
 
 
@@ -81,8 +86,14 @@ def _select_companies(ctx):
         where |= Q(locations__state__iexact=state)
     for industry in wanted["industries"]:
         where |= Q(industry__iexact=industry)
+    if wanted.get("nationwide"):
+        where = Q()  # all of Nigeria, every sector
     found = (ctx.outputs.get("discover") or {}).get("company_ids", [])  # discovery is optional: absent if it failed
-    known = Company.objects.filter(where, deleted_at__isnull=True).exclude(verification_status="REJECTED").distinct().order_by("created_at")[:30]
+    profile = _profile_of(ctx)
+    already = set(profile.applications.exclude(status=S.DISCOVERED).values_list("opportunity__company_id", flat=True))  # never write to the same place twice
+    known = (Company.objects.filter(where, deleted_at__isnull=True).exclude(verification_status="REJECTED").exclude(pk__in=already)
+             .distinct().order_by("created_at")[:60])
+    found = [i for i in found if i not in {str(a) for a in already}]
     ids = list(dict.fromkeys([*found, *(str(c.pk) for c in known)]))  # newly found first, so they get read first
     return {"company_ids": ids, "from_web_search": len(found), "already_known": len(ids) - len(found)}
 
@@ -95,13 +106,19 @@ def _research(ctx):
     companies = {str(c.pk): c for c in Company.objects.filter(pk__in=ids)}
     for company in (companies[i] for i in ids if i in companies):
         ctx.heartbeat()
+        if opportunities >= settings.PLACEMENT_RESEARCH_TARGET:
+            break  # plenty of organisations with a contact address for this run
         if company.website and budget and (company.last_checked_at is None or company.last_checked_at < stale_before):
             budget -= 1
             try:
                 research_site(ctx, company)
                 researched.append(company.name)
             except (PermanentError, RetryableError) as exc:
-                skipped.append({"company": company.name, "reason": str(exc)[:200]})
+                if discovery.extract_fallback(ctx, company):  # we could not fetch it; the search service read it for us
+                    researched.append(company.name)
+                elif not company.sources.exclude(source_type="SEARCH_API").exclude(excerpt="").exists():
+                    skipped.append({"company": company.name, "reason": str(exc)[:200]})
+                # else: the text the search service gave us at discovery is what the checks below use
         if discovery.came_from_search(company):
             # Found on the web, not vouched for by anyone: it must look like an employer on its own pages.
             try:
@@ -112,7 +129,8 @@ def _research(ctx):
                 skipped.append({"company": company.name, "reason": f"Set aside: {why}."})
                 continue
             if not company.locations.exists():
-                discovery.note_locations(company, states)
+                wide = ctx.outputs["check_profile"].get("nationwide") or (ctx.outputs.get("discover") or {}).get("widened")
+                discovery.note_locations(company, [*states, *(STATES + ["Abuja"] if wide else [])])
         opportunity = ensure_speculative_opportunity(company)
         if opportunity is None:
             if discovery.came_from_search(company):
@@ -132,7 +150,9 @@ def _match(ctx):
     profile = _profile_of(ctx)
     limit = max(1, min(int(ctx.input.get("max_applications") or settings.PLACEMENT_MAX_APPLICATIONS), settings.PLACEMENT_MAX_APPLICATIONS))
     in_progress = set(profile.applications.exclude(status=S.DISCOVERED).values_list("opportunity_id", flat=True))
-    ranked = matching.rank(profile)
+    wanted = ctx.outputs["check_profile"]
+    widened = bool((ctx.outputs.get("discover") or {}).get("widened"))
+    ranked = matching.rank(profile, anywhere=bool(wanted.get("nationwide")) or widened, states=wanted["states"])
     selected = []
     for match in ranked:
         if len(selected) >= limit:
@@ -178,8 +198,8 @@ def _prepare(ctx):
         message = f"{len(prepared)} application(s) are written and waiting for your approval."
     else:
         searched = (ctx.outputs.get("discover") or {}).get("searched")
-        message = ("No suitable opportunity was found this time. The web search did not turn up an organisation with a public contact address "
-                   "in your states; try again later or widen your preferred states or industries." if searched else
+        message = ("The search read many websites but none showed a public email address to write to. Organisations without a website or email "
+                   "cannot be reached by email; try a wider request or run it again, as each run looks at a different slice." if searched else
                    "No suitable opportunity was found yet. Web search is not switched on, so only companies already listed were considered.")
     web, research = ctx.outputs.get("discover") or {}, ctx.outputs.get("research") or {}
     return {"applications": prepared, "awaiting_your_approval": len(prepared), "message": message,

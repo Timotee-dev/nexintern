@@ -136,6 +136,15 @@ def _robots_allow(url: str, host: str) -> bool:
     return parser.can_fetch(settings.FETCH_USER_AGENT, url)
 
 
+def cf_decode(hexstring: str) -> str:
+    """Cloudflare hides addresses as hex, XOR-ed with the first byte. This is what a browser does to show them."""
+    try:
+        key = int(hexstring[:2], 16)
+        return "".join(chr(int(hexstring[i:i + 2], 16) ^ key) for i in range(2, len(hexstring) - 1, 2)).strip().lower()
+    except ValueError:
+        return ""
+
+
 class _Extractor(HTMLParser):
     SKIP = {"script", "style", "noscript", "template", "svg"}
 
@@ -145,13 +154,22 @@ class _Extractor(HTMLParser):
         self.title, self._skip, self._in_title, self._href, self._anchor = "", 0, False, None, []
 
     def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if attributes.get("data-cfemail"):
+            decoded = cf_decode(attributes["data-cfemail"])
+            if "@" in decoded:
+                self.emails.append(decoded)
         if tag in self.SKIP:
             self._skip += 1
         elif tag == "title":
             self._in_title = True
         elif tag == "a":
             href = (dict(attrs).get("href") or "").strip()
-            if href.lower().startswith("mailto:"):
+            if "email-protection#" in href:
+                decoded = cf_decode(href.split("email-protection#", 1)[1])
+                if "@" in decoded:
+                    self.emails.append(decoded)
+            elif href.lower().startswith("mailto:"):
                 self.emails.append(href[7:].split("?")[0].strip().lower())
             elif href and not href.lower().startswith(("javascript:", "tel:", "#", "data:")):
                 self._href, self._anchor = urljoin(self.base, href).split("#")[0], []

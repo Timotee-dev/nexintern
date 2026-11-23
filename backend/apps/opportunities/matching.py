@@ -38,18 +38,19 @@ class StudentSnapshot:
     duration_months: int | None
     start_date: object
     interests: set
+    anywhere: bool = False  # asked to look all over Nigeria: other states are a lower score, not a blocker
 
     @classmethod
-    def of(cls, profile) -> "StudentSnapshot":
+    def of(cls, profile, anywhere=False, states=None) -> "StudentSnapshot":
         preference = profile.preference
         skills = {row.skill_id: row.skill.name for row in profile.skills.filter(confirmed=True).select_related("skill")}
         interest_text = " ".join([profile.interests, profile.bio, " ".join(preference.preferred_industries)])
         return cls(
             course=profile.course_of_study.strip(), skill_ids=set(skills), skill_names=skills,
-            states=[s.lower() for s in preference.preferred_states], residence=profile.state_of_residence.lower(),
+            states=[s.lower() for s in (states if states else preference.preferred_states)], residence=profile.state_of_residence.lower(),
             remote_ok=preference.remote_ok, placement_type=preference.placement_type,
             duration_months=preference.duration_months, start_date=preference.expected_start_date,
-            interests=tokens(interest_text),
+            interests=tokens(interest_text), anywhere=anywhere,
         )
 
 
@@ -108,6 +109,8 @@ def _location(student, opportunity):
     for state in states:
         if state.lower() == student.residence:
             return 0.7, f"In {state}, where you live"
+    if student.anywhere:
+        return 0.4, f"In {', '.join(sorted(set(states)))}; you asked to look all over Nigeria"
     reason = f"In {', '.join(sorted(set(states)))}, outside your preferred states"
     return 0.0, reason, reason  # the student said where they can be; elsewhere is not a match
 
@@ -185,8 +188,8 @@ def evaluate(student: StudentSnapshot, opportunity: Opportunity) -> Match:
     return match
 
 
-def rank(profile, opportunities=None, include_ineligible=False) -> list[Match]:
-    student = StudentSnapshot.of(profile)
+def rank(profile, opportunities=None, include_ineligible=False, anywhere=False, states=None) -> list[Match]:
+    student = StudentSnapshot.of(profile, anywhere=anywhere, states=states)
     if opportunities is None:
         opportunities = (
             Opportunity.objects.filter(status=Opportunity.Status.OPEN, company__deleted_at__isnull=True)
