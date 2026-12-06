@@ -148,3 +148,9 @@ class StandingSearchTests(PlacementBase):
         from apps.agents import scheduling
         with override_settings(PLACEMENT_AUTO_PENDING_CAP=0):
             self.assertEqual(scheduling.start_due_searches(), 0)
+
+
+class TownsAreStatesTests(SimpleTestCase):
+    def test_a_town_in_the_request_names_its_state(self):
+        from apps.companies import places
+        self.assertEqual(places.states_in("software development in lagos, ibadan and abuja"), ["Lagos", "Oyo", "Abuja"])

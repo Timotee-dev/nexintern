@@ -36,9 +36,13 @@ BUSINESS_TYPES = [
 _STATE_RE = {s: re.compile(rf"\b{re.escape(s)}\b", re.I) for s in STATE_NAMES}
 
 
+_TOWN_RE = [(re.compile(rf"\b{re.escape(t.replace(' town', ''))}\b", re.I), state) for state, towns in TOWNS.items() for t in towns]
+
+
 def states_in(text: str) -> list[str]:
-    """Nigerian states a request names, in the order they appear. 'FCT' means Abuja."""
+    """Nigerian states a request names, in the order they appear; a town counts as its state. 'FCT' means Abuja."""
     found = [(m.start(), s) for s, rx in _STATE_RE.items() if (m := rx.search(text or ""))]
+    found += [(m.start(), state) for rx, state in _TOWN_RE if (m := rx.search(text or ""))]
     if re.search(r"\bFCT\b", text or ""):
         found.append((re.search(r"\bFCT\b", text).start(), "Abuja"))
     return list(dict.fromkeys(s for _, s in sorted(found)))
