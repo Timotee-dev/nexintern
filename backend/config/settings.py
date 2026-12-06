@@ -52,6 +52,8 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "" if PRODUCTION else "localhost,127.0.0.1,testserver")
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+if os.environ.get("CUSTOM_DOMAIN"):  # e.g. nexintern.com.ng, added to the Render address
+    ALLOWED_HOSTS += [h.strip() for h in os.environ["CUSTOM_DOMAIN"].split(",") if h.strip()]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -138,7 +140,7 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_ROOT = BASE_DIR / "media"  # private; never served directly (authorized download views only)
+MEDIA_ROOT = Path(os.environ["MEDIA_ROOT"]) if os.environ.get("MEDIA_ROOT") else BASE_DIR / "media"  # private; never served directly (authorized download views only)
 
 # --- API ---------------------------------------------------------------------
 REST_FRAMEWORK = {
@@ -233,8 +235,11 @@ DISCOVERY_MAX_COMPANIES = int(os.environ.get("DISCOVERY_MAX_COMPANIES", 80))  # 
 DISCOVERY_FOCUS_QUERIES = int(os.environ.get("DISCOVERY_FOCUS_QUERIES", 60))  # per search when the request names a state: every town, every kind of organisation
 DISCOVERY_FOCUS_MIN = int(os.environ.get("DISCOVERY_FOCUS_MIN", 25))  # fewer organisations than this in the named state: widen to all of Nigeria
 DISCOVERY_HARVEST_PAGES = int(os.environ.get("DISCOVERY_HARVEST_PAGES", 10))  # business-list pages mined for small organisations per search
-DISCOVERY_SEED_COMPANIES = int(os.environ.get("DISCOVERY_SEED_COMPANIES", 40))  # from the built-in list of Nigerian organisations, per search
+DISCOVERY_SEED_COMPANIES = int(os.environ.get("DISCOVERY_SEED_COMPANIES", 0 if TESTING else 40))  # from the built-in list of Nigerian organisations, per search; tests never fetch real sites
 PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 30))
+PLACEMENT_AUTO_ENABLED = env_bool("PLACEMENT_AUTO_ENABLED", True)  # standing searches: a new run for each student every interval
+PLACEMENT_AUTO_INTERVAL_HOURS = float(os.environ.get("PLACEMENT_AUTO_INTERVAL_HOURS", 12))
+PLACEMENT_AUTO_PENDING_CAP = int(os.environ.get("PLACEMENT_AUTO_PENDING_CAP", 30))  # no new search while this many drafts are unread
 PLACEMENT_MAX_RESEARCH = int(os.environ.get("PLACEMENT_MAX_RESEARCH", 150))  # company websites read per search
 PLACEMENT_RESEARCH_TARGET = int(os.environ.get("PLACEMENT_RESEARCH_TARGET", 40))  # stop reading once this many organisations have a contact address
 PLACEMENT_NATIONWIDE = os.environ.get("PLACEMENT_NATIONWIDE", "true").lower() != "false"  # look all over Nigeria, preferred states first
@@ -285,6 +290,9 @@ if PRODUCTION:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+    if os.environ.get("RENDER_EXTERNAL_URL"):
+        CSRF_TRUSTED_ORIGINS.append(os.environ["RENDER_EXTERNAL_URL"])
+    CSRF_TRUSTED_ORIGINS += [f"https://{h.strip()}" for h in os.environ.get("CUSTOM_DOMAIN", "").split(",") if h.strip()]
 
 # --- Logging: one JSON object per line ---------------------------------------
 LOGGING = {

@@ -77,7 +77,7 @@ function taskCard(task, reload) {
 export function assistant() {
   let live = false;
   const node = page("Placement assistant", async (reload) => {
-    const [profile, tasks, batch] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), api("/approvals/batch-summary/")]);
+    const [profile, tasks, batch, auto] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), api("/approvals/batch-summary/"), api("/agents/auto-search/")]);
     const shown = tasks.results.filter((t) => t.workflow !== "applications.submit");
     live = shown.some((t) => ACTIVE.includes(t.status));
     const blocked = profile.missing.length > 0;
@@ -87,7 +87,15 @@ export function assistant() {
         hint: "Name a state and the assistant searches it town by town, big and small organisations alike, and widens to the rest of Nigeria only if that state comes up short. Leave it empty to search all of Nigeria." },
       { name: "max_applications", label: "How many applications to prepare", type: "number", value: 25, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
     ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: v }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
+    const standing = auto.available ? h("div", { class: "sheet" },
+      h("h2", {}, "Keep searching for me"),
+      h("p", {}, `While this is on, NEXINTERN looks for new organisations by itself every ${auto.every_hours} hours and writes the emails for you to approve. Nothing is ever sent without your approval. ${auto.runs ? `It has started ${auto.runs} searches so far.` : ""}`),
+      form([
+        { name: "enabled", label: "Search continuously", type: "checkbox", value: auto.enabled },
+        { name: "focus", label: "What to look for (optional)", type: "text", value: auto.focus, placeholder: "software engineering in Ondo State", hint: "Empty means all of Nigeria, every sector." },
+      ], async (v) => { await api("/agents/auto-search/", { method: "PUT", body: v }); toast(v.enabled ? "Continuous search is on." : "Continuous search is off."); reload(); }, "Save")) : null;
     return [
+      standing,
       batch.waiting ? h("div", { class: "notice good" },
         h("p", {}, `${batch.waiting} personal email${batch.waiting === 1 ? " is" : "s are"} written and waiting for you. Open them under Applications to read them first.`),
         batch.can_approve_now ? h("button", { class: "btn primary", onclick: async () => {

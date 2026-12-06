@@ -1,0 +1,62 @@
+# Render Blueprint: one web service (website + agent worker run together via `manage.py up`) and a Postgres database.
+services:
+  - type: web
+    name: nexintern
+    runtime: python
+    plan: starter            # always on. The free plan sleeps, which would stop the agent worker mid-run.
+    rootDir: backend
+    buildCommand: pip install -r requirements/production.txt
+    startCommand: python manage.py up
+    healthCheckPath: /health/
+    disk:
+      name: nexintern-files  # uploaded CVs and documents survive restarts and deploys
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: NEXINTERN_ENV
+        value: production
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexintern-db
+          property: connectionString
+      - key: MEDIA_ROOT
+        value: /var/data/media
+      - key: SEARCH_PROVIDER
+        value: tavily
+      - key: PLACEMENT_NATIONWIDE
+        value: "true"
+      # Secrets: Render asks for these once, when you create the Blueprint. Never commit them.
+      - key: SEARCH_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL_SMALL
+        sync: false
+      - key: LLM_MODEL_LARGE
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+
+databases:
+  - name: nexintern-db
+    plan: basic-256mb
+    databaseName: nexintern
+    user: nexintern

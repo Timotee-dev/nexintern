@@ -6,12 +6,13 @@ from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.audit.models import record as audit
 from apps.common.api import Conflict
 
 from . import engine
-from .models import AgentApproval, AgentStep, AgentTask
+from .models import AgentApproval, AgentStep, AgentTask, AutoSearch
 
 
 class StepSerializer(serializers.ModelSerializer):
@@ -162,3 +163,25 @@ class ApprovalViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
     @action(detail=True, methods=["post"])
     def reject(self, request, pk=None):
         return self._decide(request, False)
+
+
+class AutoSearchView(APIView):
+    """The student's standing search: on/off, and an optional focus such as "software engineering in Ondo State"."""
+
+    def _body(self, auto):
+        return {"enabled": auto.enabled, "focus": auto.focus, "runs": auto.runs, "last_started_at": auto.last_started_at,
+                "every_hours": settings.PLACEMENT_AUTO_INTERVAL_HOURS, "available": settings.PLACEMENT_AUTO_ENABLED}
+
+    def get(self, request):
+        auto, _ = AutoSearch.objects.get_or_create(user=request.user)
+        return Response(self._body(auto))
+
+    def put(self, request):
+        auto, _ = AutoSearch.objects.get_or_create(user=request.user)
+        if "enabled" in request.data:
+            auto.enabled = bool(request.data["enabled"])
+        if "focus" in request.data:
+            auto.focus = str(request.data["focus"]).strip()[:500]
+        auto.save()
+        audit("agent.auto_search.update", actor=request.user, target=auto, request=request, enabled=auto.enabled)
+        return Response(self._body(auto))

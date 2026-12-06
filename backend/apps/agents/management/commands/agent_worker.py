@@ -3,7 +3,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
-from apps.agents import engine
+from apps.agents import engine, scheduling
 
 
 class Command(BaseCommand):
@@ -26,8 +26,14 @@ class Command(BaseCommand):
 
     def work(self, interval, once):
         self.stdout.write("agent_worker polling the database. Ctrl+C to stop.")
+        next_sweep = 0.0
         while True:
             try:
+                if time.monotonic() >= next_sweep:  # once a minute: is any student's standing search due?
+                    next_sweep = time.monotonic() + 60
+                    started = scheduling.start_due_searches()
+                    if started:
+                        self.stdout.write(f"started {started} standing placement search(es)")
                 for task_id in engine.find_runnable(grace_seconds=0):
                     status = engine.run_task(task_id)
                     self.stdout.write(f"task {task_id} -> {status}")

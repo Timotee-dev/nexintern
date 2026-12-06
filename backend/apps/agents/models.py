@@ -207,3 +207,20 @@ class AgentError(BaseModel):
     class Meta(BaseModel.Meta):
         db_table = "agent_errors"
         ordering = ["created_at"]
+
+
+class AutoSearch(BaseModel):
+    """
+    A student's standing placement search. While it is on, the worker starts a fresh placement search for them every
+    few hours, so new organisations keep arriving without anyone pressing a button. It only ever prepares drafts:
+    nothing is sent until the student approves.
+    """
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="auto_search")
+    enabled = models.BooleanField(default=True)
+    focus = models.CharField(max_length=500, blank=True)  # e.g. "software engineering in Ondo State"; empty = all of Nigeria
+    last_started_at = models.DateTimeField(null=True, blank=True)
+    runs = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "agent_auto_searches"

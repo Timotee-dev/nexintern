@@ -1,0 +1,134 @@
+Creating test database for alias 'default'...
+C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\handlers\base.py:61: UserWarning: No directory at: C:\Users\HPBV\Desktop\nexintern\backend\staticfiles\
+  mw_instance = middleware(adapted_handler)
+...............................................................................EEDestroying test database for alias 'default'...
+Found 162 test(s).
+System check identified no issues (0 silenced).
+Traceback (most recent call last):
+  File "C:\Users\HPBV\Desktop\nexintern\backend\manage.py", line 14, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\manage.py", line 10, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\management\__init__.py", line 442, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\management\__init__.py", line 436, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\management\commands\test.py", line 24, in run_from_argv
+    super().run_from_argv(argv)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\management\base.py", line 420, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\management\base.py", line 464, in execute
+    output = self.handle(*args, **options)
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\core\management\commands\test.py", line 63, in handle
+    failures = test_runner.run_tests(test_labels)
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\test\runner.py", line 1087, in run_tests
+    result = self.run_suite(suite)
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\test\runner.py", line 1014, in run_suite
+    return runner.run(suite)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\runner.py", line 257, in run
+    test(result)
+    ~~~~^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\suite.py", line 84, in __call__
+    return self.run(*args, **kwds)
+           ~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\suite.py", line 122, in run
+    test(result)
+    ~~~~^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\test\testcases.py", line 321, in __call__
+    self._setup_and_call(result)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\django\test\testcases.py", line 376, in _setup_and_call
+    super().__call__(result)
+    ~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\case.py", line 725, in __call__
+    return self.run(*args, **kwds)
+           ~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\case.py", line 669, in run
+    self._callTestMethod(testMethod)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\case.py", line 615, in _callTestMethod
+    result = method()
+  File "C:\Users\HPBV\Desktop\nexintern\backend\tests\test_employers.py", line 209, in test_posting_closed_before_approval_is_not_delivered
+    self.find()
+    ~~~~~~~~~^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\tests\base.py", line 107, in find
+    task = self.run_workflow("placement.find")[-1]
+           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\tests\base.py", line 100, in run_workflow
+    engine.run_task(task.pk)
+    ~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\agents\engine.py", line 343, in run_task
+    return _execute(task, execution, worker_id)
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\agents\engine.py", line 385, in _execute
+    output = spec.fn(StepContext(task, step, worker_id, outputs)) or {}
+             ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\applications\workflows.py", line 114, in _research
+    research_site(ctx, company)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\companies\workflows.py", line 129, in research_site
+    home = read_home(ctx, company)
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\companies\workflows.py", line 78, in read_home
+    page = _fetch(ctx, company.website)
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\companies\workflows.py", line 46, in _fetch
+    return fetcher.fetch(url)
+           ~~~~~~~~~~~~~^^^^^
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\companies\fetcher.py", line 213, in fetch
+    response = _http_get(url)
+  File "C:\Users\HPBV\Desktop\nexintern\backend\apps\companies\fetcher.py", line 82, in _http_get
+    response = session.get(
+        url, allow_redirects=False, stream=True, timeout=(5, 15),
+        headers={"User-Agent": settings.FETCH_USER_AGENT, "Accept": "text/html,text/plain;q=0.9"},
+    )
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\requests\sessions.py", line 671, in get
+    return self.request("GET", url, params=params, **kwargs)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\urllib3\connectionpool.py", line 788, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\urllib3\connectionpool.py", line 534, in _make_request
+    response = conn.getresponse()
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages\urllib3\connection.py", line 571, in getresponse
+    httplib_response = super().getresponse()
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\http\client.py", line 1450, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\http\client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\http\client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\socket.py", line 725, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\ssl.py", line 1304, in recv_into
+    return self.read(nbytes, buffer)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\ssl.py", line 1138, in read
+    return self._sslobj.read(len, buffer)
+           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\HPBV\AppData\Local\Python\pythoncore-3.14-64\Lib\unittest\signals.py", line 36, in __call__
+    self.default_handler(signum, frame)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+KeyboardInterrupt
+^C

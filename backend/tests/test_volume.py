@@ -112,3 +112,39 @@ class HiddenAddressTests(SimpleTestCase):
     def test_spelled_out_address_is_read(self):
         from apps.companies.workflows import deobfuscate, EMAIL
         self.assertEqual(EMAIL.findall(deobfuscate("write to info [at] acme [dot] com [dot] ng today")), ["info@acme.com.ng"])
+
+
+class StandingSearchTests(PlacementBase):
+    def setUp(self):
+        super().setUp()
+        from django.utils import timezone as tz
+        self.user.student_profile.onboarding_completed_at = tz.now()
+        self.user.student_profile.save()
+
+    def searches(self):
+        return AgentTask.objects.filter(user=self.user, workflow="placement.find")
+
+    def test_a_search_starts_by_itself_then_waits_for_the_interval(self):
+        from apps.agents import scheduling
+        self.assertEqual(scheduling.start_due_searches(), 1)
+        self.assertEqual(self.searches().count(), 1)
+        self.assertEqual(scheduling.start_due_searches(), 0)  # one is already running
+        self.searches().update(status="COMPLETED")
+        self.assertEqual(scheduling.start_due_searches(), 0)  # not due yet
+        later = timezone.now() + timedelta(hours=13)
+        self.assertEqual(scheduling.start_due_searches(later), 1)
+        self.assertEqual(self.searches().count(), 2)
+
+    def test_switched_off_means_no_search(self):
+        from apps.agents import scheduling
+        response = self.api.put("/api/v1/agents/auto-search/", {"enabled": False, "focus": "software in Ondo State"}, format="json")
+        self.assertEqual((response.status_code, response.data["enabled"]), (200, False))
+        self.assertEqual(scheduling.start_due_searches(), 0)
+        self.api.put("/api/v1/agents/auto-search/", {"enabled": True}, format="json")
+        self.assertEqual(scheduling.start_due_searches(), 1)
+        self.assertEqual(self.searches().get().input["request_text"], "software in Ondo State")
+
+    def test_no_new_search_while_a_pile_of_drafts_is_unread(self):
+        from apps.agents import scheduling
+        with override_settings(PLACEMENT_AUTO_PENDING_CAP=0):
+            self.assertEqual(scheduling.start_due_searches(), 0)
