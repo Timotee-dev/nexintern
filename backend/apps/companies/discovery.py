@@ -200,7 +200,8 @@ NOT_EMPLOYERS = {
     "internationalsos.com", "lg.com", "exxonmobil.com", "marylandsisterstates.org", "nigeriagalleria.com", "nigerianembassydublin.org",
     "publishing.service.gov.uk", "openlist247.com", "directory.org.ng", "academicjobs.com", "jobsinnigeria.careers", "talentsandskills.net",
     "monoed.africa", "siwes.ng", "nigeriaopportunities.com", "hrmars.com", "classes.ng", "nigeriapropertycentre.com", "eventsnigeria.com",
-    "bizlisting.ng", "businesslist.com.ng", "ngex.com", "cac.gov.ng", "tofler.in", "growjo.com", "comparably.com", "ambitionbox.com", "smeweb.ng",
+    "bizlisting.ng", "businesslist.com.ng", "friends-partners.org", "logcluster.org", "soopage.com", "baobab.com", "medpages.info", "bvgh.org",
+    "inter-reseaux.org", "cfan.coop", "al-afkar.com", "daewooenc.com", "lagoschamber.com", "iwn.ng", "osrc.ng", "ngex.com", "cac.gov.ng", "tofler.in", "growjo.com", "comparably.com", "ambitionbox.com", "smeweb.ng",
 }
 ARTICLE = re.compile(r"\b(how to|list of|top \d+|best \d+|\d+ best|guide|tips|logbook|report sample|past questions|what is|meaning of|"
                      r"requirements for|everything you need|apply now for|recruitment \d{4}|scholarship|company profile|email address|contact (details|information)|"
@@ -211,8 +212,8 @@ EMPLOYER_SIGNS = re.compile(r"\bsiwes\b|\bindustrial\s+(training|attachment)\b|\
 
 def usable_domain(lead: Lead, allow_articles: bool = False) -> str | None:
     domain = services.domain_of(lead.url)
-    if not domain or SCHOOL.search(domain):
-        return None
+    if not domain or SCHOOL.search(domain) or domain.endswith((".gov.ng", ".mil.ng", ".gov", ".gov.uk", ".edu")):
+        return None  # government departments and schools do not take speculative email applications
     if any(domain == d or domain.endswith("." + d) for d in NOT_EMPLOYERS):
         return None
     if not allow_articles and ARTICLE.search(lead.title):
@@ -435,7 +436,10 @@ def looks_like_employer(company, *, user=None, task=None) -> tuple[bool, str]:
     recruiting_mailbox = company.contacts.filter(purpose="recruitment").exists()
     has_contact = company.contacts.filter(kind="EMAIL").exists()
     signs = bool(EMPLOYER_SIGNS.search(text) or recruiting_mailbox)
-    if not signs:
+    # Most Nigerian company sites never say "SIWES" on their pages. A real organisation with a public email address is
+    # exactly who a speculative application is for, so a contact address is enough; hiring signs are a bonus.
+    # Without AI, a site with neither is set aside.
+    if not signs and not (has_contact and llm.configured()):
         return False, "its website shows no careers, internship or SIWES information"
     if llm.configured() and has_contact:
         try:
@@ -444,7 +448,8 @@ def looks_like_employer(company, *, user=None, task=None) -> tuple[bool, str]:
             if not result.data["is_organisation_that_could_host_a_student"]:
                 return False, "it is not an organisation that hosts students"
         except (PermanentError, RetryableError) as exc:
-            # The AI may only veto. If it is down, over its limit or answers badly, the organisation is kept.
+            # The AI may only veto. If it is down or over its limit, the organisation is kept when it has hiring signs
+            # and also when it simply has a public address: the student still reads every draft before anything is sent.
             log.warning("AI site check failed for %s: %s", company.website, exc)
     return True, ""
 

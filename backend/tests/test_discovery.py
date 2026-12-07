@@ -105,7 +105,8 @@ class DiscoveryTests(PlacementBase):
         with mock.patch.object(llm, "configured", return_value=True), mock.patch.object(llm, "complete", side_effect=complete), provider():
             task = self.find()
         self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
-        self.assertEqual(Application.objects.get().opportunity.company.name, "Acme Engineering")  # fixed rule applied instead
+        # The AI being down never throws an organisation away: both sites that publish an address are kept for the student to review.
+        self.assertEqual(sorted(a.opportunity.company.name for a in Application.objects.all()), ["Acme Engineering", "Naija Tech Daily"])
 
     def test_the_agent_finds_a_company_nobody_added_and_prepares_an_application(self):
         self.assertEqual(Company.objects.count(), 0)  # nothing was added by an admin or an employer

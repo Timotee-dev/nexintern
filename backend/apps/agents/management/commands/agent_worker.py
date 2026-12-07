@@ -28,12 +28,16 @@ class Command(BaseCommand):
         self.stdout.write("agent_worker polling the database. Ctrl+C to stop.")
         next_sweep = 0.0
         while True:
-            try:
-                if time.monotonic() >= next_sweep:  # once a minute: is any student's standing search due?
-                    next_sweep = time.monotonic() + 60
+            if time.monotonic() >= next_sweep:  # once a minute: is any student's standing search due?
+                next_sweep = time.monotonic() + 60
+                try:
                     started = scheduling.start_due_searches()
                     if started:
                         self.stdout.write(f"started {started} standing placement search(es)")
+                except Exception as exc:  # noqa: BLE001 - a scheduling problem must never stop tasks from running
+                    self.stderr.write(f"standing-search scheduler error: {type(exc).__name__}: {exc}")
+                    close_old_connections()
+            try:
                 for task_id in engine.find_runnable(grace_seconds=0):
                     status = engine.run_task(task_id)
                     self.stdout.write(f"task {task_id} -> {status}")

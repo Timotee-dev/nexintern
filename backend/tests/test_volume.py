@@ -154,3 +154,19 @@ class TownsAreStatesTests(SimpleTestCase):
     def test_a_town_in_the_request_names_its_state(self):
         from apps.companies import places
         self.assertEqual(places.states_in("software development in lagos, ibadan and abuja"), ["Lagos", "Oyo", "Abuja"])
+
+
+class WorkerIndependenceTests(SimpleTestCase):
+    def test_a_scheduler_error_never_stops_tasks_from_running(self):
+        from io import StringIO
+        from unittest import mock
+        from apps.agents import engine, scheduling
+        from apps.agents.management.commands.agent_worker import Command
+
+        command = Command(stdout=StringIO(), stderr=StringIO())
+        with mock.patch.object(scheduling, "start_due_searches", side_effect=AttributeError("boom")), \
+                mock.patch.object(engine, "find_runnable", return_value=["task-1"]), \
+                mock.patch.object(engine, "run_task", return_value="COMPLETED") as run:
+            command.work(0, True)
+        run.assert_called_once_with("task-1")
+        self.assertIn("standing-search scheduler error", command.stderr.getvalue())
