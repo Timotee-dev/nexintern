@@ -33,7 +33,8 @@ from .models import Company, CompanyContact, CompanySource, CompanyVerification,
 
 log = logging.getLogger(__name__)
 FOUND_BY_SEARCH = "web_search"
-FROM_LIST = "curated_list"  # NEXINTERN's built-in list of Nigerian organisations: a starting point, never evidence
+FROM_LIST = "curated_list"
+RESEARCHED = "researched_list"  # checked by hand against SIWES lists, adverts and directories; not a web-search guess  # NEXINTERN's built-in list of Nigerian organisations: a starting point, never evidence
 SEED_FILE = Path(__file__).parent / "data" / "nigerian_organisations.txt"
 
 TIMEOUT = 20
@@ -143,6 +144,11 @@ def focus_queries(states: list[str], roles: list[str], course: str, rng: random.
     role = (roles[0] if roles else course) or "internship"
     queries = []
     for state in states[:3]:
+        # the sources that actually produced placements: SIWES employer lists, ITF requests, student reports, software directories
+        queries += [f"companies that accept SIWES students in {state} Nigeria", f"SIWES employers list {state} Nigeria email",
+                    f"ITF SIWES employer request {state} {course or role}", f"SIWES report {role} company {state} Nigeria"]
+        for town in TOWNS.get(state, [])[:2]:
+            queries += [f"software developers directory {town} Nigeria", f"companies that accept SIWES students in {town} Nigeria", f"IT companies in {town} Nigeria contact"]
         queries += [f"{role} company {state} Nigeria contact us careers", f"{role} internship {state} Nigeria companies hiring students",
                     f"companies in {state} Nigeria contact email", f"list of companies in {state} Nigeria", f"business directory {state} Nigeria"]
         for town in TOWNS.get(state, []):
@@ -240,11 +246,13 @@ def discover(ctx, wanted: dict, course: str) -> dict:
     focus = bool(wanted.get("focus"))
     ids, found, state = [], [], {"rejected": 0, "harvested": 0, "queries": []}
     if not configured():
-        count = add_from_list(ctx, wanted, rng, ids, found, only_states=wanted["states"] if focus else None) if (wanted.get("nationwide") or focus) else 0
+        count = add_curated(ctx, wanted, ids, found, only_states=wanted["states"] if focus else None)
+        count += add_from_list(ctx, wanted, rng, ids, found, only_states=wanted["states"] if focus else None) if (wanted.get("nationwide") or focus) else 0
         return {"searched": False, "found": found, "company_ids": ids, "from_builtin_list": count, "widened": False,
                 "note": (f"Web search is not set up, so {count} organisation(s) from NEXINTERN's list were considered." if count else
                          "Web search is not set up, so only companies already known to NEXINTERN were considered.")}
     widened = False
+    add_curated(ctx, wanted, ids, found, only_states=wanted["states"] if focus else None)
     if focus:
         _run_queries(ctx, focus_queries(wanted["states"], wanted.get("roles", []), course, rng), found, ids, state)
         add_from_list(ctx, wanted, rng, ids, found, only_states=wanted["states"])
@@ -257,17 +265,19 @@ def discover(ctx, wanted: dict, course: str) -> dict:
         if wanted.get("nationwide"):
             add_from_list(ctx, wanted, rng, ids, found)
     from_list = len([f for f in found if f.get("source") == "list"])
-    web = len(found) - from_list
+    researched = len([f for f in found if f.get("source") == "researched"])
+    web = len(found) - from_list - researched
     note = f"Searched the web with {len(state['queries'])} queries and found {web} organisation website(s)"
     note += f" ({state['harvested']} of them from business-list pages)" if state["harvested"] else ""
     note += f", plus {from_list} from NEXINTERN's list of Nigerian organisations" if from_list else ""
+    note += f" and {researched} researched place(s) with checked contacts" if researched else ""
     if widened:
         note += f". {', '.join(wanted['states'])} turned up few, so the search widened to the rest of Nigeria"
     return {"searched": True, "queries": state["queries"], "found": found, "company_ids": ids, "leads_set_aside": state["rejected"],
             "from_builtin_list": from_list, "widened": widened, "note": note + " to read."}
 
 
-DIRECTORY_HINT = re.compile(r"\b(list of|directory|companies in|businesses in|business listing|yellow pages|top \d+|best \d+)\b", re.I)
+DIRECTORY_HINT = re.compile(r"\b(list of|directory|accept siwes|siwes employers|employers list|companies in|businesses in|business listing|yellow pages|top \d+|best \d+)\b", re.I)
 
 
 def _record(lead, found, ids, state, harvested=False):
@@ -325,6 +335,63 @@ def _harvest(ctx, lead, found, ids, state, fetcher):
             continue
         taken += 1
         _record(Lead(anchor or domain, url, ""), found, ids, state, harvested=True)
+
+
+CURATED_FILE = Path(__file__).resolve().parent / "data" / "curated_placements.json"
+PAY_WORDS = {"advertised": "Pay: advertised.", "reported": "Pay: reported by past students.", "ask": "Pay: not stated, ask.", "fee": "May charge a fee, ask before paying anything."}
+FIT_ORDER = {"top": 0, "good": 1, "backup": 2}
+
+
+def curated_placements() -> list[dict]:
+    import json
+    try:
+        return json.loads(CURATED_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def add_curated(ctx, wanted, ids, found, only_states=None) -> int:
+    """
+    Add places that were researched by hand (SIWES lists, adverts, directories) with their public contacts.
+    Best fits first, places that may charge a fee last. Still unverified: nothing here claims a place is taking students.
+    """
+    from datetime import date
+    from apps.applications.models import Application
+    from apps.companies.models import CompanyContact as Contact
+    applied = set(Application.objects.filter(student__user=ctx.task.user).exclude(status="DISCOVERED").values_list("company_id" if False else "opportunity__company__normalized_name", flat=True))
+    states = {s.lower() for s in (only_states or wanted.get("states") or [])}
+    restrict = bool(only_states)
+    rows = [r for r in curated_placements() if r.get("emails") and r.get("until") != "paused"
+            and not (r.get("until") and r["until"] < date.today().isoformat())
+            and (not restrict or r["state"].lower() in states)]
+    rows.sort(key=lambda r: (0 if r["state"].lower() in states else 1, FIT_ORDER.get(r["fit"], 3), 1 if r["pay"] == "fee" else 0))
+    added = 0
+    for row in rows:
+        if added >= settings.DISCOVERY_CURATED_PER_RUN:
+            break
+        if services.normalize_name(row["name"]) in applied:
+            continue
+        existing = Company.objects.filter(normalized_name=services.normalize_name(row["name"]), deleted_at__isnull=True).first()
+        if existing is not None and existing.verification_status == "REJECTED":
+            continue
+        company, created = services.resolve_company(row["name"], row.get("website", ""))
+        if created or not company.verifications.filter(method=RESEARCHED).exists():
+            CompanyVerification.objects.create(company=company, status=VerificationStatus.UNVERIFIED, method=RESEARCHED, evidence=row["why"])
+        if not company.industry:
+            company.industry = row.get("does", "")[:200]
+            company.save(update_fields=["industry", "updated_at"])
+        services.add_location(company, row["state"], row.get("city", ""), row.get("address", ""))
+        text = " ".join(x for x in [f"Why it is listed: {row['why']}.", PAY_WORDS.get(row["pay"], ""), row.get("note", "")] if x)
+        source = services.add_source(company, row.get("source") or f"curated:{services.normalize_name(row['name'])}", "OTHER_PUBLIC", title=f"Researched: {row['name']}", excerpt=text)
+        for email in row["emails"]:
+            services.add_contact(company, Contact.Kind.EMAIL, email, purpose="researched", source=source)
+        for phone in row.get("phones", []):
+            services.add_contact(company, Contact.Kind.PHONE, phone, purpose="researched", source=source)
+        if str(company.pk) not in ids:
+            ids.insert(added, str(company.pk))  # researched places go to the front of the queue
+            found.append({"company": company.name, "website": company.website, "new": created, "source": "researched"})
+            added += 1
+    return added
 
 
 def add_from_list(ctx, wanted, rng, ids, found, only_states=None) -> int:

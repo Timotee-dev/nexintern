@@ -235,6 +235,7 @@ DISCOVERY_MAX_COMPANIES = int(os.environ.get("DISCOVERY_MAX_COMPANIES", 80))  # 
 DISCOVERY_FOCUS_QUERIES = int(os.environ.get("DISCOVERY_FOCUS_QUERIES", 60))  # per search when the request names a state: every town, every kind of organisation
 DISCOVERY_FOCUS_MIN = int(os.environ.get("DISCOVERY_FOCUS_MIN", 25))  # fewer organisations than this in the named state: widen to all of Nigeria
 DISCOVERY_HARVEST_PAGES = int(os.environ.get("DISCOVERY_HARVEST_PAGES", 10))  # business-list pages mined for small organisations per search
+DISCOVERY_CURATED_PER_RUN = int(os.environ.get("DISCOVERY_CURATED_PER_RUN", 0 if TESTING else 60))  # researched places added per search
 DISCOVERY_SEED_COMPANIES = int(os.environ.get("DISCOVERY_SEED_COMPANIES", 0 if TESTING else 40))  # from the built-in list of Nigerian organisations, per search; tests never fetch real sites
 PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 30))
 PLACEMENT_AUTO_ENABLED = env_bool("PLACEMENT_AUTO_ENABLED", True)  # standing searches: a new run for each student every interval

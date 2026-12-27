@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
+from tests.base import BaseTest
 from apps.agents.models import AgentApproval, AgentTask
 from apps.applications.models import Application
 from apps.applications.services import SUBMISSION_APPROVAL_KIND
@@ -170,3 +171,75 @@ class WorkerIndependenceTests(SimpleTestCase):
             command.work(0, True)
         run.assert_called_once_with("task-1")
         self.assertIn("standing-search scheduler error", command.stderr.getvalue())
+
+
+@override_settings(DISCOVERY_CURATED_PER_RUN=60)
+class CuratedPlacementTests(BaseTest):
+    """Researched places go in with checked contacts, best first, and never as 'accepting students'."""
+
+    def setUp(self):
+        from types import SimpleNamespace
+        super().setUp()
+        self.user = self.make_user("c@x.ng")
+        self.ctx = SimpleNamespace(task=SimpleNamespace(user=self.user, pk=1))
+
+    def run_add(self, **kw):
+        from apps.companies import discovery
+        ids, found = [], []
+        count = discovery.add_curated(self.ctx, {"states": ["Oyo"]}, ids, found, only_states=["Oyo"], **kw)
+        return count, ids, found
+
+    def test_adds_ibadan_places_with_contacts_and_a_researched_mark(self):
+        from apps.companies.models import Company, CompanyContact
+        count, ids, found = self.run_add()
+        self.assertGreater(count, 20)
+        parach = Company.objects.get(name="Parach Computers")
+        self.assertTrue(parach.verifications.filter(method="researched_list").exists())
+        self.assertTrue(parach.contacts.filter(kind=CompanyContact.Kind.EMAIL, value="parachcomputers@gmail.com").exists())
+        self.assertEqual(parach.verification_status, "UNVERIFIED")
+
+    def test_researched_places_skip_the_web_gate(self):
+        from apps.companies import discovery
+        from apps.companies.models import Company
+        self.run_add()
+        self.assertFalse(discovery.came_from_search(Company.objects.get(name="Parach Computers")))
+
+    def test_bounced_paused_and_other_state_places_are_left_out(self):
+        from apps.companies.models import Company, CompanyContact
+        self.run_add()
+        self.assertFalse(Company.objects.filter(name="Neobot Tech").exists())
+        self.assertFalse(CompanyContact.objects.filter(value__in=["info@cloud23.co", "hello@liteinnovations.com", "info@solarpocha.com"]).exists())
+        from apps.companies import discovery
+        ids, found = [], []
+        self.assertEqual(discovery.add_curated(self.ctx, {"states": ["Lagos"]}, ids, found, only_states=["Lagos"]), 0)
+
+    def test_media_mailbox_is_usable_when_checked_by_hand(self):
+        from apps.companies.models import Company
+        from apps.opportunities.services import ensure_speculative_opportunity
+        self.run_add()
+        opp = ensure_speculative_opportunity(Company.objects.get(name="HeyFood"))
+        self.assertEqual(opp.application_email, "media@heyfood.africa")
+        self.assertEqual(opp.evidence_level, "UNCONFIRMED")
+        self.assertIn("Why it is listed", opp.description)
+
+    def test_top_picks_come_first_and_fee_places_last(self):
+        from apps.companies import discovery
+        count, ids, found = self.run_add()
+        names = [f["company"] for f in found]
+        self.assertEqual(names[0] in {"Parach Computers", "Bincom Dev Center", "Crop2Cash", "Tranarc Solutions", "HeyFood", "Digikraaft Systems", "Big Field Digital", "IITA", "Charis Blueweb Technologies", "Next Switch Ltd"}, True)
+        fee = [r["name"] for r in discovery.curated_placements() if r["pay"] == "fee"]
+        self.assertTrue(all(n in fee for n in names[-2:]) or len(found) < 40)
+
+    def test_running_twice_does_not_duplicate(self):
+        from apps.companies.models import Company
+        self.run_add(); n = Company.objects.count(); self.run_add()
+        self.assertEqual(Company.objects.count(), n)
+
+    def test_data_file_has_no_personal_status(self):
+        import json
+        from apps.companies import discovery
+        raw = discovery.CURATED_FILE.read_text(encoding="utf-8")
+        for word in ("CALLED YOU", "REPLIED", "teetimo29", "Applied"):
+            self.assertNotIn(word, raw)
+        for row in json.loads(raw):
+            self.assertTrue(row["name"] and row["state"] and row["fit"] in ("top", "good", "backup"))

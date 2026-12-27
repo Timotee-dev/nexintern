@@ -20,10 +20,12 @@ NEVER_BOXES = ("noreply", "no-reply", "donotreply", "privacy", "legal", "abuse",
 
 def best_contact(contacts):
     """Recruitment mailbox first, then a general company mailbox; never a no-reply, press or privacy address."""
-    usable = [c for c in contacts if not c.value.split("@")[0].lower().startswith(NEVER_BOXES)]
+    # an address someone checked by hand ("researched") is trusted even if its name looks like a press box
+    usable = [c for c in contacts if c.purpose == "researched" or not c.value.split("@")[0].lower().startswith(NEVER_BOXES)]
+    usable.sort(key=lambda c: 0 if c.purpose == "researched" else 1)
     usable.sort(key=lambda c: 0 if c.value.split("@")[-1] == getattr(getattr(c, "company", None), "domain", None) else 1)  # its own address first
     for c in usable:
-        if c.purpose == "recruitment":
+        if c.purpose in ("recruitment", "researched"):
             return c
     for c in usable:
         if c.value.split("@")[0].lower() in GOOD_BOXES:
@@ -51,6 +53,7 @@ def ensure_speculative_opportunity(company):
         company=company, title=f"Placement application to {company.name}", kind=Opportunity.Kind.SPECULATIVE,
         evidence_level=E.UNCONFIRMED, application_method=Opportunity.Method.EMAIL, application_email=contact.value,
         source=contact.source, last_checked_at=timezone.now(),
+        description=(contact.source.excerpt if contact.source and contact.source.source_type == "OTHER_PUBLIC" and contact.purpose == "researched" else ""),
     )
     for location in company.locations.all():
         OpportunityLocation.objects.get_or_create(opportunity=opportunity, state=location.state, city=location.city)
