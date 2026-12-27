@@ -23,7 +23,7 @@ class ReachTests(SimpleTestCase):
         with override_settings(DISCOVERY_MAX_QUERIES=24):
             first = discovery.queries_for(wanted, "Computer Science", random.Random("a"))
             second = discovery.queries_for(wanted, "Computer Science", random.Random("b"))
-        self.assertEqual(len(first), 24)
+        self.assertEqual(len(first), 36)
         self.assertNotEqual(first, second)  # a different slice each run
         self.assertTrue(first[0].startswith("Computer Science company Ondo"))  # the student's own states come first
         sectors = {s for s in discovery.SECTORS if any(s in q for q in first)}
@@ -243,3 +243,24 @@ class CuratedPlacementTests(BaseTest):
             self.assertNotIn(word, raw)
         for row in json.loads(raw):
             self.assertTrue(row["name"] and row["state"] and row["fit"] in ("top", "good", "backup"))
+
+
+class SiwesListHarvestTests(BaseTest):
+    def test_company_addresses_on_a_siwes_list_become_leads(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from apps.companies import discovery, fetcher
+        from apps.companies.models import Company
+        page = fetcher.Page("https://school.example.ng/list", 200, "SIWES employers", "Acme Ltd info@acme-ng.com, Bola bola@gmail.com, hr@zenith.com.ng", [], [], "h")
+        fake = SimpleNamespace(fetch=lambda url: page, FetchBlocked=fetcher.FetchBlocked, FetchFailed=fetcher.FetchFailed)
+        ctx = SimpleNamespace(use_tool_call=lambda: None)
+        found, ids = [], []
+        discovery._harvest(ctx, discovery.Lead("Companies that accept SIWES", page.url, ""), found, ids, {"rejected": 0, "harvested": 0}, fake)
+        domains = set(Company.objects.values_list("domain", flat=True))
+        self.assertIn("acme-ng.com", domains)
+        self.assertIn("zenith.com.ng", domains)
+        self.assertNotIn("gmail.com", domains)
+
+    def test_nationwide_queries_ask_for_siwes_employers_in_other_states(self):
+        qs = discovery.queries_for({"states": [], "nationwide": True}, "Computer Science", random.Random(3))
+        self.assertGreaterEqual(len([q for q in qs if "accept SIWES students" in q]), 3)

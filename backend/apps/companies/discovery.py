@@ -29,6 +29,8 @@ from apps.agents.engine import PermanentError, RetryableError
 from apps.ai_engine import llm
 
 from . import services
+from .workflows import NOT_EMAIL_ENDINGS
+from apps.students.management.commands.seed_reference_data import STATES as NIGERIAN_STATES
 from .models import Company, CompanyContact, CompanySource, CompanyVerification, VerificationStatus
 
 log = logging.getLogger(__name__)
@@ -129,10 +131,12 @@ def queries_for(wanted: dict, course: str, rng: random.Random | None = None) -> 
     if wanted.get("nationwide"):
         rng = rng or random.Random()
         sectors, cities = rng.sample(SECTORS, len(SECTORS)), rng.sample(CITIES, len(CITIES))
+        for st in rng.sample(NIGERIAN_STATES, 6):  # the evidence sources that worked, in every part of the country
+            queries += [f"companies that accept SIWES students in {st} Nigeria", f"SIWES employers {course or 'ICT'} {st} Nigeria email"]
         for i, sector in enumerate(sectors):
             where = cities[i % len(cities)] if i % 2 else "Nigeria"
             queries.append(f"{sector} company {where} Nigeria contact us careers internship {course or ''}".strip())
-    return list(dict.fromkeys(queries))[: settings.DISCOVERY_MAX_QUERIES]
+    return list(dict.fromkeys(queries))[: settings.DISCOVERY_MAX_QUERIES + (12 if wanted.get("nationwide") else 0)]
 
 
 def focus_queries(states: list[str], roles: list[str], course: str, rng: random.Random) -> list[str]:
@@ -335,6 +339,14 @@ def _harvest(ctx, lead, found, ids, state, fetcher):
             continue
         taken += 1
         _record(Lead(anchor or domain, url, ""), found, ids, state, harvested=True)
+    # SIWES employer lists print addresses as text, not links: each company-domain address points to an organisation's own site
+    from .workflows import EMAIL
+    for address in dict.fromkeys([*page.emails, *EMAIL.findall(page.text or "")]):
+        domain = services.domain_of(address)
+        if not domain or domain == home or taken >= 80 or address.lower().endswith(NOT_EMAIL_ENDINGS):
+            continue
+        taken += 1
+        _record(Lead(domain.split(".")[0].replace("-", " ").title(), f"https://{domain}", "", ""), found, ids, state, harvested=True)
 
 
 CURATED_FILE = Path(__file__).resolve().parent / "data" / "curated_placements.json"
