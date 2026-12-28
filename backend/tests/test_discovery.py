@@ -127,10 +127,24 @@ class DiscoveryTests(PlacementBase):
         self.assertEqual(sorted(o["company"] for o in summary["organisations_found"]), ["Acme Engineering", "Naija Tech Daily", "Quiet Systems Ltd"])
         reasons = {x["company"]: x["reason"] for x in summary["set_aside"]}
         self.assertIn("no careers, internship or SIWES information", reasons["Naija Tech Daily"])  # a news site with a contact email
-        self.assertIn("No public contact address", reasons["Quiet Systems Ltd"])  # hiring, but nowhere to write to
+        self.assertIn("No working email address", reasons["Quiet Systems Ltd"])  # hiring, but nowhere to write to
         # Job boards, schools, articles and social pages were never fetched or recorded.
         self.assertFalse([u for u in self.web.requested if "jobberman" in u or "edu.ng" in u or "tech-notes" in u or "linkedin" in u])
         self.assertEqual(Company.objects.count(), 3)
+
+    def test_a_place_with_only_a_phone_number_gets_a_message_draft_not_an_email(self):
+        from apps.applications.models import ApplicationDocument
+        company = self.company()
+        company.contacts.all().delete()
+        company.contacts.create(kind="PHONE", value="08031234567", purpose="researched")
+        with override_settings(SEARCH_PROVIDER=""):
+            task = self.find()
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        application = Application.objects.get()
+        self.assertEqual(application.opportunity.application_method, "PHONE")
+        draft = application.documents.get(kind=ApplicationDocument.Kind.EMAIL_BODY).content
+        self.assertIn("WhatsApp or SMS", draft.splitlines()[0])
+        self.assertNotIn("Dear Hiring Team", draft)
 
     def test_without_a_search_key_it_says_so_and_carries_on(self):
         with override_settings(SEARCH_PROVIDER=""), provider() as search:

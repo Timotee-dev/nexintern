@@ -26,7 +26,7 @@ load_dotenv(BASE_DIR / ".env", override=True)  # the file wins, so an edited key
 TESTING = "test" in sys.argv
 if TESTING:
     for _name in list(os.environ):
-        if _name.startswith(("LLM_", "SEARCH_", "GOOGLE_", "BREVO_", "DISCOVERY_", "PLACEMENT_", "AGENT_", "FETCH_", "UPLOAD_", "MATCH_", "THROTTLE_")) \
+        if _name.startswith(("LLM_", "SEARCH_", "GOOGLE_", "BREVO_", "DISCOVERY_", "PLACEMENT_", "EMAIL_CHECK_", "AGENT_", "FETCH_", "UPLOAD_", "MATCH_", "THROTTLE_")) \
                 or _name in ("REDIS_URL", "TOKEN_ENCRYPTION_KEY", "EMAIL_BACKEND", "EMAIL_HOST", "FRONTEND_URL", "DEFAULT_FROM_EMAIL", "RESEARCH_FRESH_DAYS"):
             del os.environ[_name]
 
@@ -235,6 +235,12 @@ DISCOVERY_MAX_COMPANIES = int(os.environ.get("DISCOVERY_MAX_COMPANIES", 80))  # 
 DISCOVERY_FOCUS_QUERIES = int(os.environ.get("DISCOVERY_FOCUS_QUERIES", 60))  # per search when the request names a state: every town, every kind of organisation
 DISCOVERY_FOCUS_MIN = int(os.environ.get("DISCOVERY_FOCUS_MIN", 25))  # fewer organisations than this in the named state: widen to all of Nigeria
 DISCOVERY_HARVEST_PAGES = int(os.environ.get("DISCOVERY_HARVEST_PAGES", 10))  # business-list pages mined for small organisations per search
+EMAIL_CHECK_SMTP = env_bool("EMAIL_CHECK_SMTP", True)  # ask the company's mail server whether the mailbox exists
+EMAIL_CHECK_HELO = os.environ.get("EMAIL_CHECK_HELO", "nexintern.app")  # the name we give the mail server; set to your own domain
+EMAIL_CHECK_TIMEOUT = int(os.environ.get("EMAIL_CHECK_TIMEOUT", 8))
+EMAIL_CHECK_ENABLED = env_bool("EMAIL_CHECK_ENABLED", not TESTING)  # check addresses before writing to them
+EMAIL_CHECK_FRESH_DAYS = int(os.environ.get("EMAIL_CHECK_FRESH_DAYS", 30))
+EMAIL_CHECK_PER_RUN = int(os.environ.get("EMAIL_CHECK_PER_RUN", 120))  # addresses checked per search
 DISCOVERY_CURATED_PER_RUN = int(os.environ.get("DISCOVERY_CURATED_PER_RUN", 0 if TESTING else 60))  # researched places added per search
 DISCOVERY_SEED_COMPANIES = int(os.environ.get("DISCOVERY_SEED_COMPANIES", 0 if TESTING else 40))  # from the built-in list of Nigerian organisations, per search; tests never fetch real sites
 PLACEMENT_MAX_APPLICATIONS = int(os.environ.get("PLACEMENT_MAX_APPLICATIONS", 30))

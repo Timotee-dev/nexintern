@@ -18,42 +18,74 @@ GOOD_BOXES = ("hr", "career", "careers", "jobs", "recruit", "recruitment", "tale
 NEVER_BOXES = ("noreply", "no-reply", "donotreply", "privacy", "legal", "abuse", "press", "media", "security", "dpo", "complaints", "webmaster", "unsubscribe")
 
 
+_CHECK_RANK = {"VALID": 0, "RISKY": 1, "UNCHECKED": 2}
+
+
+def rank_contacts(contacts):
+    """Usable email contacts, best first. Addresses that failed the check are left out entirely."""
+    # an address someone checked by hand ("researched") is trusted by name, but not if the mail check says it bounces
+    usable = [c for c in contacts if getattr(c, "check_status", "") != "INVALID"
+              and (c.purpose == "researched" or not c.value.split("@")[0].lower().startswith(NEVER_BOXES))]
+
+    def box(c):
+        local = c.value.split("@")[0].lower()
+        return 0 if c.purpose in ("recruitment", "researched") else 1 if local in GOOD_BOXES else 2
+
+    own = lambda c: 0 if c.value.split("@")[-1] == getattr(getattr(c, "company", None), "domain", None) else 1  # its own address first
+    return sorted(usable, key=lambda c: (_CHECK_RANK.get(getattr(c, "check_status", ""), 2), box(c), own(c)))
+
+
 def best_contact(contacts):
-    """Recruitment mailbox first, then a general company mailbox; never a no-reply, press or privacy address."""
-    # an address someone checked by hand ("researched") is trusted even if its name looks like a press box
-    usable = [c for c in contacts if c.purpose == "researched" or not c.value.split("@")[0].lower().startswith(NEVER_BOXES)]
-    usable.sort(key=lambda c: 0 if c.purpose == "researched" else 1)
-    usable.sort(key=lambda c: 0 if c.value.split("@")[-1] == getattr(getattr(c, "company", None), "domain", None) else 1)  # its own address first
-    for c in usable:
-        if c.purpose in ("recruitment", "researched"):
-            return c
-    for c in usable:
-        if c.value.split("@")[0].lower() in GOOD_BOXES:
-            return c
-    return usable[0] if usable else None
+    """A confirmed mailbox first; then recruitment, then a general company mailbox; never a no-reply, press, privacy or bounced address."""
+    ranked = rank_contacts(contacts)
+    return ranked[0] if ranked else None
+
+
+def best_phone(company):
+    phone = company.contacts.filter(kind=CompanyContact.Kind.PHONE).order_by("created_at").first()
+    return phone.value if phone else ""
 
 
 def ensure_speculative_opportunity(company):
     """
-    A company we can write to but that has not advertised anything becomes one speculative
-    opportunity, labelled UNCONFIRMED ("potentially suitable; no confirmed availability").
-    Returns None when there is no public email to apply to.
+    A company we can reach but that has not advertised anything becomes one speculative opportunity, labelled
+    UNCONFIRMED ("potentially suitable; no confirmed availability"). It is reached by email when there is a usable
+    address, otherwise by phone or WhatsApp. Returns None when there is neither.
     """
-    contacts = list(company.contacts.filter(kind=CompanyContact.Kind.EMAIL).select_related("source"))
-    contact = best_contact(contacts)
+    contacts = list(company.contacts.filter(kind=CompanyContact.Kind.EMAIL).select_related("source", "company"))
+    contact, phone = best_contact(contacts), best_phone(company)
     existing = company.opportunities.filter(posted_by__isnull=True, kind__in=[Opportunity.Kind.SPECULATIVE, Opportunity.Kind.SIWES, Opportunity.Kind.INTERNSHIP]).first()
     if existing:
-        if contact and not existing.application_email:
+        changed = []
+        if contact and existing.application_email != contact.value and (not existing.application_email or
+                                                                        company.contacts.filter(kind="EMAIL", value=existing.application_email, check_status="INVALID").exists()):
             existing.application_email, existing.application_method = contact.value, Opportunity.Method.EMAIL
-            existing.save(update_fields=["application_email", "application_method", "updated_at"])
-        return existing
-    if contact is None:
+            changed += ["application_email", "application_method"]
+        elif not contact and existing.application_email and company.contacts.filter(kind="EMAIL", value=existing.application_email, check_status="INVALID").exists():
+            existing.application_email = ""  # it bounces: do not write to it
+            existing.application_method = Opportunity.Method.PHONE if phone else Opportunity.Method.UNKNOWN
+            changed += ["application_email", "application_method"]
+        if phone and not existing.application_phone:
+            existing.application_phone = phone
+            changed.append("application_phone")
+            if existing.application_method == Opportunity.Method.UNKNOWN:
+                existing.application_method = Opportunity.Method.PHONE
+                changed.append("application_method")
+        if changed:
+            existing.save(update_fields=[*changed, "updated_at"])
+        return existing if (existing.application_email or existing.application_phone) else None
+    if contact is None and not phone:
         return None
+    researched = contact.source if contact and contact.source and contact.source.source_type == "OTHER_PUBLIC" and contact.purpose == "researched" else None
+    if researched is None and phone:
+        phone_source = company.contacts.filter(kind=CompanyContact.Kind.PHONE, source__source_type="OTHER_PUBLIC").select_related("source").first()
+        researched = phone_source.source if phone_source else None
     opportunity = Opportunity.objects.create(
         company=company, title=f"Placement application to {company.name}", kind=Opportunity.Kind.SPECULATIVE,
-        evidence_level=E.UNCONFIRMED, application_method=Opportunity.Method.EMAIL, application_email=contact.value,
-        source=contact.source, last_checked_at=timezone.now(),
-        description=(contact.source.excerpt if contact.source and contact.source.source_type == "OTHER_PUBLIC" and contact.purpose == "researched" else ""),
+        evidence_level=E.UNCONFIRMED, application_method=Opportunity.Method.EMAIL if contact else Opportunity.Method.PHONE,
+        application_email=contact.value if contact else "", application_phone=phone,
+        source=(contact.source if contact else None), last_checked_at=timezone.now(),
+        description=researched.excerpt if researched else "",
     )
     for location in company.locations.all():
         OpportunityLocation.objects.get_or_create(opportunity=opportunity, state=location.state, city=location.city)

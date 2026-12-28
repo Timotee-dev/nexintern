@@ -264,3 +264,118 @@ class SiwesListHarvestTests(BaseTest):
     def test_nationwide_queries_ask_for_siwes_employers_in_other_states(self):
         qs = discovery.queries_for({"states": [], "nationwide": True}, "Computer Science", random.Random(3))
         self.assertGreaterEqual(len([q for q in qs if "accept SIWES students" in q]), 3)
+
+
+class ReachableChannelTests(BaseTest):
+    """Verified emails, phone-only places, and per-channel drafting."""
+
+    def _company(self, name, email="", phone=""):
+        from apps.companies.models import Company, CompanyContact, CompanyLocation
+        company = Company.objects.create(name=name, website=f"https://{name.lower().replace(' ', '')}.ng")
+        CompanyLocation.objects.create(company=company, state="Oyo", city="Ibadan")
+        if email:
+            CompanyContact.objects.create(company=company, kind="EMAIL", value=email, purpose="general")
+        if phone:
+            CompanyContact.objects.create(company=company, kind="PHONE", value=phone, purpose="general")
+        return company
+
+    def test_phone_only_place_becomes_an_opportunity(self):
+        from apps.opportunities.services import ensure_speculative_opportunity
+        opp = ensure_speculative_opportunity(self._company("Phone Only", phone="08030000000"))
+        self.assertEqual((opp.application_method, opp.application_phone, opp.application_email), ("PHONE", "08030000000", ""))
+
+    def test_nothing_reachable_gives_no_opportunity(self):
+        from apps.opportunities.services import ensure_speculative_opportunity
+        self.assertIsNone(ensure_speculative_opportunity(self._company("Nothing")))
+
+    def test_both_channels_are_kept(self):
+        from apps.opportunities.services import ensure_speculative_opportunity
+        opp = ensure_speculative_opportunity(self._company("Both Ways", email="hr@bothways.ng", phone="08031111111"))
+        self.assertEqual((opp.application_method, opp.application_email, opp.application_phone), ("EMAIL", "hr@bothways.ng", "08031111111"))
+
+    def test_bounced_address_is_never_used_and_good_one_wins(self):
+        from apps.opportunities.services import best_contact
+        company = self._company("Mixed", email="hr@mixed.ng")
+        company.contacts.create(kind="EMAIL", value="info@mixed.ng", purpose="general", check_status="VALID")
+        company.contacts.filter(value="hr@mixed.ng").update(check_status="INVALID")
+        self.assertEqual(best_contact(list(company.contacts.filter(kind="EMAIL"))).value, "info@mixed.ng")
+        company.contacts.filter(value="info@mixed.ng").update(check_status="INVALID")
+        self.assertIsNone(best_contact(list(company.contacts.filter(kind="EMAIL"))))
+
+    def test_verified_beats_unchecked(self):
+        from apps.opportunities.services import best_contact
+        company = self._company("Pick", email="hr@pick.ng")
+        company.contacts.create(kind="EMAIL", value="info@pick.ng", purpose="general", check_status="VALID")
+        self.assertEqual(best_contact(list(company.contacts.filter(kind="EMAIL"))).value, "info@pick.ng")
+
+    def test_checker_stores_the_mail_server_answer_and_does_not_ask_twice(self):
+        from unittest import mock
+        from apps.companies import emailcheck
+        company = self._company("Checked", email="hr@checked.ng")
+        contact = company.contacts.get()
+        with override_settings(EMAIL_CHECK_ENABLED=True), \
+                mock.patch.object(emailcheck, "domain_accepts_mail", return_value=True), \
+                mock.patch.object(emailcheck, "smtp_check", return_value=("INVALID", "mailbox does not exist")) as probe:
+            self.assertEqual(emailcheck.verify_contact(contact), "INVALID")
+            emailcheck.verify_contact(contact)
+            self.assertEqual(probe.call_count, 1)
+        contact.refresh_from_db()
+        self.assertEqual(contact.check_status, "INVALID")
+
+    def _server(self, replies):
+        """A fake mail server: replies maps 'real'/'fake' to the code it gives for the real and the made-up address."""
+        from unittest import mock
+        calls = []
+
+        class Smtp:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def connect(self, *a): pass
+            def ehlo_or_helo_if_needed(self): pass
+            def mail(self, *a): return 250, b""
+            def rset(self): pass
+            def rcpt(self, address):
+                calls.append(address)
+                return (replies["real"] if len(calls) == 1 else replies["fake"]), b""
+        return mock.patch("apps.companies.emailcheck.smtplib.SMTP", Smtp), mock.patch("apps.companies.emailcheck.mail_servers", return_value=["mx.test"])
+
+    def test_smtp_check_reads_the_servers_answer(self):
+        from django.core.cache import cache
+        from apps.companies import emailcheck
+        cache.clear()
+        for replies, expected in (({"real": 250, "fake": 550}, "VALID"), ({"real": 550, "fake": 550}, "INVALID"),
+                                  ({"real": 250, "fake": 250}, "RISKY"), ({"real": 451, "fake": 451}, "RISKY")):
+            smtp, servers = self._server(replies)
+            with smtp, servers:
+                self.assertEqual(emailcheck.smtp_check("a@b.ng")[0], expected, replies)
+
+    def test_blocked_port_25_falls_back_and_stops_trying(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from apps.companies import emailcheck
+        cache.clear()
+        with mock.patch("apps.companies.emailcheck.smtplib.SMTP", side_effect=OSError("blocked")), \
+                mock.patch("apps.companies.emailcheck.mail_servers", return_value=["mx.test"]):
+            self.assertIsNone(emailcheck.smtp_check("a@b.ng"))
+        self.assertTrue(cache.get(emailcheck.PORT25_KEY))
+        with mock.patch.object(emailcheck, "domain_accepts_mail", return_value=True), override_settings(EMAIL_CHECK_SMTP=True):
+            self.assertEqual(emailcheck.check_address("a@b.ng")[0], "RISKY")  # domain fine, mailbox unconfirmed
+        cache.clear()
+
+    def test_dead_domain_and_bad_syntax_are_invalid_without_a_key(self):
+        from unittest import mock
+        from apps.companies import emailcheck
+        with mock.patch.object(emailcheck, "domain_accepts_mail", return_value=False):
+            self.assertEqual(emailcheck.check_address("hr@nowhere.ng")[0], "INVALID")
+        self.assertEqual(emailcheck.check_address("not an email")[0], "INVALID")
+
+    def test_phone_message_draft_is_short_and_mentions_the_company(self):
+        from apps.applications import documents
+        facts = {"full_name": "Ada Obi", "level": "300", "course": "Computer Science", "department": "Computer Science", "institution": "UNIMED",
+                 "skills": ["Python", "Django"], "duration_months": 6, "placement_type": "SIWES", "start_date": None, "phone": "08000000000", "email": "a@b.ng"}
+        opp = ensure = self._company("Call Me", phone="08032222222").opportunities.model(company=self._company("Call Me Co", phone="08032222222"))
+        text = documents.template_phone_message(facts, opp)
+        self.assertIn("Call Me Co", text)
+        self.assertIn("Ada Obi", text)
+        self.assertLess(len(text.split()), 120)

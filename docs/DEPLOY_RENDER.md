@@ -20,3 +20,12 @@ Updating later: `git push`. Render rebuilds and restarts by itself.
 4. **Backups.** Render Postgres keeps backups on paid plans. Uploaded CVs live on the 1 GB disk at /var/data.
 5. **Check it works** as the student would: register with their email, confirm the email, connect Gmail, start "Keep searching for me", approve one application.
 6. The public pages `/privacy` and `/terms` are in `backend/webapp/assets/app.js`. Edit the contact address there if it should not be yours.
+
+## Checking emails before writing to them
+
+NEXINTERN checks addresses itself, with no outside service or account. It confirms the domain accepts mail, then asks the
+company's mail server whether that exact mailbox exists (nothing is sent). Each answer is stored for 30 days; addresses that
+would bounce are never used, and addresses on "accept-everything" servers are ranked below confirmed ones.
+
+Some hosts block outgoing port 25. If Render does, NEXINTERN notices, stops trying for an hour and falls back to the domain
+check only. Set `EMAIL_CHECK_HELO` to your own domain if you have one. `EMAIL_CHECK_PER_RUN` (default 120) caps checks per search.

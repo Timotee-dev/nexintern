@@ -121,7 +121,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         fields = [
             "id", "company", "company_name", "title", "kind", "evidence_level", "evidence", "description", "requirements",
             "eligible_courses", "duration_months_min", "duration_months_max", "start_date", "deadline", "work_mode",
-            "application_method", "application_url", "locations", "skills", "source_url", "last_checked_at",
+            "application_method", "application_url", "application_phone", "locations", "skills", "source_url", "last_checked_at",
         ]
 
     def get_locations(self, opportunity):

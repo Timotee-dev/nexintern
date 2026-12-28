@@ -254,7 +254,8 @@ class DocumentTests(BaseTest):
         self.assertNotIn("<", res.data["original_name"])
 
     def test_duplicate_upload_is_not_stored_twice(self):
-        first, second = self.upload(), self.upload()
+        content = make_docx()  # built once: a .docx embeds a timestamp, so two builds a second apart are different files
+        first, second = self.upload(content), self.upload(content)
         self.assertEqual((first.status_code, second.status_code), (201, 200))
         self.assertEqual(first.data["id"], second.data["id"])
         self.assertEqual((StudentDocument.objects.count(), AgentTask.objects.count()), (1, 1))

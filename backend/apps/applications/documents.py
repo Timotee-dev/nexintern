@@ -125,6 +125,18 @@ def template_cover_letter(facts, opportunity) -> str:
     return "\n\n".join([header, timezone.localdate().strftime("%d %B %Y"), addressee, "Dear Sir/Madam,", title, *paragraphs, "Yours faithfully,\n" + facts["full_name"]])
 
 
+def template_phone_message(facts, opportunity) -> str:
+    """A short WhatsApp / SMS message (and talking points for a call) for an organisation that only has a phone number."""
+    skills = _join(facts["skills"][:4]) if facts["skills"] else ""
+    about = f"I am a {_level(facts['level'])} {facts['department'] or facts['course'] or ''} student at {facts['institution']}".replace("  ", " ").strip()
+    lines = [f"Good day, I hope you are well. My name is {facts['full_name']}.", about + f", looking for {_placement(facts)}{_start(facts)}."]
+    if skills:
+        lines.append(f"I work with {skills}.")
+    lines.append(f"Does {opportunity.company.name} take students for industrial training? I can send my CV right away.")
+    lines.append(f"{facts['full_name']}" + (f", {facts['phone']}" if facts["phone"] else ""))
+    return "\n\n".join(lines)
+
+
 _WRITER = (
     "You write short, sincere application messages for Nigerian students seeking industrial training or internships. "
     "Use ONLY the facts in the FACTS JSON. Never add or imply skills, experience, grades, awards, certificates or projects "

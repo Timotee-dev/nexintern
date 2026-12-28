@@ -29,6 +29,7 @@ class Opportunity(BaseModel):
         PLATFORM = "PLATFORM", "Apply on NEXINTERN"
         EMAIL = "EMAIL"
         WEB_FORM = "WEB_FORM"
+        PHONE = "PHONE", "Call or WhatsApp"
         IN_PERSON = "IN_PERSON"
         UNKNOWN = "UNKNOWN"
 
@@ -53,6 +54,7 @@ class Opportunity(BaseModel):
     application_method = models.CharField(max_length=12, choices=Method.choices, default=Method.UNKNOWN)
     application_url = models.URLField(max_length=1000, blank=True)
     application_email = models.EmailField(blank=True)
+    application_phone = models.CharField(max_length=40, blank=True)
     source = models.ForeignKey("companies.CompanySource", null=True, blank=True, on_delete=models.SET_NULL, related_name="opportunities")
     posted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="posted_opportunities")
     last_checked_at = models.DateTimeField(null=True, blank=True)

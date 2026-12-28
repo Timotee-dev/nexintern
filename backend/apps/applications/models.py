@@ -45,6 +45,7 @@ class ApplicationDocument(BaseModel):
         SIWES_LETTER = "SIWES_LETTER"
         EMAIL_BODY = "EMAIL_BODY"
         SUPPORTING = "SUPPORTING"
+        CALL_SCRIPT = "CALL_SCRIPT"
 
     application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="documents")
     kind = models.CharField(max_length=16, choices=Kind.choices)

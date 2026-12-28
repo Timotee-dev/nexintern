@@ -85,6 +85,16 @@ class CompanyContact(BaseModel):
     purpose = models.CharField(max_length=100, blank=True)  # "recruitment", "general"
     source = models.ForeignKey(CompanySource, null=True, blank=True, on_delete=models.SET_NULL, related_name="contacts")
 
+    class Check(models.TextChoices):
+        UNCHECKED = "UNCHECKED", "Not checked"
+        VALID = "VALID", "Checked: mailbox exists"
+        RISKY = "RISKY", "Could not be confirmed"
+        INVALID = "INVALID", "Checked: will bounce"
+
+    check_status = models.CharField(max_length=10, choices=Check.choices, default=Check.UNCHECKED)
+    checked_at = models.DateTimeField(null=True, blank=True)
+    check_detail = models.CharField(max_length=120, blank=True)
+
     class Meta(BaseModel.Meta):
         db_table = "company_contacts"
         constraints = [models.UniqueConstraint(fields=["company", "kind", "value"], name="uniq_company_contact")]

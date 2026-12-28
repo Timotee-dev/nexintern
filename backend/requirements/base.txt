@@ -15,3 +15,4 @@ pydantic>=2.9
 cryptography>=43
 reportlab>=4.2
 whitenoise>=6.8
+dnspython>=2.6

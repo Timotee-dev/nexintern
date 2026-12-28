@@ -21,7 +21,7 @@ from apps.agents import engine
 from apps.agents.engine import PermanentError, RetryableError, Step, Workflow, register
 from apps.agents.models import AgentApproval, AgentTask, TERMINAL
 from apps.ai_engine import llm
-from apps.companies import discovery
+from apps.companies import discovery, emailcheck
 from apps.companies.models import Company
 from apps.companies.workflows import research_site
 from apps.integrations import gmail
@@ -101,6 +101,7 @@ def _select_companies(ctx):
 def _research(ctx):
     stale_before = timezone.now() - timedelta(days=settings.RESEARCH_FRESH_DAYS)
     researched, skipped, opportunities, budget = [], [], 0, settings.PLACEMENT_MAX_RESEARCH
+    check_budget = settings.EMAIL_CHECK_PER_RUN if settings.EMAIL_CHECK_ENABLED else 0
     states = ctx.outputs["check_profile"]["states"]
     ids = ctx.outputs["select_companies"]["company_ids"]
     companies = {str(c.pk): c for c in Company.objects.filter(pk__in=ids)}
@@ -131,10 +132,12 @@ def _research(ctx):
             if not company.locations.exists():
                 wide = ctx.outputs["check_profile"].get("nationwide") or (ctx.outputs.get("discover") or {}).get("widened")
                 discovery.note_locations(company, [*states, *(STATES + ["Abuja"] if wide else [])])
+        if check_budget > 0:
+            check_budget -= emailcheck.verify_company(company, check_budget)  # only addresses we would write to, and only once a month
         opportunity = ensure_speculative_opportunity(company)
         if opportunity is None:
             if discovery.came_from_search(company):
-                skipped.append({"company": company.name, "reason": "No public contact address found on its website."})
+                skipped.append({"company": company.name, "reason": "No working email address or phone number found for it."})
             continue
         opportunities += 1
         if llm.configured() and opportunity.evidence_level == Opportunity.Evidence.UNCONFIRMED:
@@ -159,7 +162,7 @@ def _match(ctx):
             break
         if match.opportunity.pk in in_progress or match.score < settings.PLACEMENT_MIN_SCORE:
             continue
-        if not match.opportunity.application_email and match.opportunity.application_method != Opportunity.Method.PLATFORM:
+        if not (match.opportunity.application_email or match.opportunity.application_phone) and match.opportunity.application_method != Opportunity.Method.PLATFORM:
             continue  # nowhere to send it yet
         application, _ = Application.objects.get_or_create(student=profile, opportunity=match.opportunity)
         application.match_score, application.match_explanation = match.score, match.explanation()
@@ -184,12 +187,18 @@ def _prepare(ctx):
         ctx.heartbeat()
         application = Application.objects.select_related("opportunity__company").get(pk=item["application_id"])
         if application.status == S.MATCHED:
+            opportunity = application.opportunity
             if not documents.latest(application, K.EMAIL_BODY):
-                ctx.use_tool_call()
-                body, generation = documents.write_email(facts, application.opportunity, _attachment_kinds(profile), user=ctx.task.user, task=ctx.task)
-                subject = documents.subject_for(facts, application.opportunity)
-                documents.add_document(application, K.EMAIL_BODY, f"Subject: {subject}\n\n{body}", ai_generation=generation)
-                documents.add_document(application, K.COVER_LETTER, documents.template_cover_letter(facts, application.opportunity))
+                if opportunity.application_email or opportunity.application_method != opportunity.Method.PHONE:
+                    ctx.use_tool_call()
+                    body, generation = documents.write_email(facts, opportunity, _attachment_kinds(profile), user=ctx.task.user, task=ctx.task)
+                    subject = documents.subject_for(facts, opportunity)
+                    documents.add_document(application, K.EMAIL_BODY, f"Subject: {subject}\n\n{body}", ai_generation=generation)
+                else:  # only a phone number is known: draft the WhatsApp / call message instead of an email
+                    documents.add_document(application, K.EMAIL_BODY, f"Subject: WhatsApp or SMS message to {opportunity.company.name}\n\n{documents.template_phone_message(facts, opportunity)}")
+                documents.add_document(application, K.COVER_LETTER, documents.template_cover_letter(facts, opportunity))
+            if opportunity.application_phone and opportunity.application_email and not documents.latest(application, K.CALL_SCRIPT):
+                documents.add_document(application, K.CALL_SCRIPT, documents.template_phone_message(facts, opportunity))  # both known: draft both
             move(application, S.DOCUMENTS_PREPARED)
         if application.status == S.DOCUMENTS_PREPARED:
             start_submission(ctx, application)
@@ -261,7 +270,7 @@ def _freeze(ctx):
         channel, destination, account = ApplicationSubmission.Channel.PLATFORM, f"{company.name} (employer on NEXINTERN)", None
     else:
         channel = ApplicationSubmission.Channel.EMAIL if (by_email and account) else ApplicationSubmission.Channel.MANUAL
-        destination = opportunity.application_email or opportunity.application_url
+        destination = opportunity.application_email or opportunity.application_url or opportunity.application_phone
     payload = {
         "application_id": str(application.pk),
         "company": {"id": str(company.pk), "name": company.name, "verification": company.get_verification_status_display()},
@@ -313,7 +322,9 @@ def _send(ctx):
     if not ctx.outputs["approve"]["approved"]:
         return {"submitted": False, "reason": "declined"}
     if payload["channel"] == ApplicationSubmission.Channel.MANUAL:
-        application.next_action = f"Send this application yourself to {payload['destination']}, then confirm it here."
+        phone_only = payload["method"] == Opportunity.Method.PHONE
+        application.next_action = (f"Contact {payload['destination']} by WhatsApp or phone with this message, then confirm it here." if phone_only
+                                   else f"Send this application yourself to {payload['destination']}, then confirm it here.")
         application.save(update_fields=["next_action", "updated_at"])
         return {"submitted": False, "manual": True, "destination": payload["destination"]}
 
