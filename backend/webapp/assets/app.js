@@ -126,6 +126,7 @@ function register() {
       { name: "password", label: "Password", type: "password", required: true, autocomplete: "new-password", hint: "At least 8 characters; not a common password." },
       { name: "accept_terms", label: "I agree to the terms and to NEXINTERN storing my details to arrange placements.", type: "checkbox", required: true }],
     async (v) => signedIn(await api("/auth/register/", { method: "POST", body: { ...v, role }, anonymous: true })), "Create account"),
+    h("p", { class: "muted" }, "Read the ", link("/terms", "terms"), " and ", link("/privacy", "privacy policy"), "."),
     h("p", { style: "margin-top:1rem" }, "Already have an account? ", link("/login", "Sign in"), h("br"),
       role === "EMPLOYER" ? link("/register", "I'm a student instead") : null));
 }
@@ -155,7 +156,33 @@ function verifyEmail() {
   return narrow("Email confirmation", message);
 }
 
-const PUBLIC = { "/": landing, "/login": login, "/register": register, "/forgot-password": forgot, "/reset-password": resetPassword, "/verify-email": verifyEmail };
+
+const CONTACT = "arifalotimothy@gmail.com";
+function privacy() {
+  return narrow("Privacy policy",
+    h("p", {}, "NEXINTERN is run by Nexora. It helps Nigerian students find SIWES and internship placements and apply by email."),
+    h("h3", {}, "What we keep"),
+    h("p", {}, "Your name, email, phone, course, school, CV and the details you add to your profile; the organisations we find for you and the applications you approve; and, if you connect Gmail, a sign-in token stored encrypted."),
+    h("h3", {}, "How we use Gmail"),
+    h("p", {}, "We ask Google only for permission to send email as you. We send an application only after you approve it, and never more than the daily limit. We do not read your inbox. You can disconnect Gmail at any time in your account, or at myaccount.google.com/permissions."),
+    h("h3", {}, "Who else sees your data"),
+    h("p", {}, "To do the work we send the text of your profile and of public company pages to an AI provider, and search queries to a web search provider. Emails go through Google (your Gmail) or our email provider for account messages. We do not sell your data or share it with advertisers."),
+    h("h3", {}, "Your choices"),
+    h("p", {}, "Ask us to delete your account and everything we keep about you by writing to ", h("a", { href: `mailto:${CONTACT}` }, CONTACT), "."),
+    h("p", {}, link("/terms", "Terms of use"), " · ", link("/", "Home")));
+}
+
+function terms() {
+  return narrow("Terms of use",
+    h("p", {}, "By creating an account you agree to the following."),
+    h("p", {}, "NEXINTERN suggests organisations and writes draft applications. It does not promise a placement, and an organisation it lists is not confirmed to be taking students unless the page says so."),
+    h("p", {}, "You are responsible for what is sent in your name. Check each application before you approve it. Do not use NEXINTERN to send spam, or to apply with false information."),
+    h("p", {}, "We may limit or close an account that misuses the service. The service is provided as it is, and we are not liable for a placement that does not happen."),
+    h("p", {}, "Questions: ", h("a", { href: `mailto:${CONTACT}` }, CONTACT), "."),
+    h("p", {}, link("/privacy", "Privacy policy"), " · ", link("/", "Home")));
+}
+
+const PUBLIC = {"/privacy": privacy, "/terms": terms,  "/": landing, "/login": login, "/register": register, "/forgot-password": forgot, "/reset-password": resetPassword, "/verify-email": verifyEmail };
 
 // --- router --------------------------------------------------------------------
 const root = document.getElementById("root");
