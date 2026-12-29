@@ -115,14 +115,22 @@ class OpportunitySerializer(serializers.ModelSerializer):
     locations = serializers.SerializerMethodField()
     skills = serializers.SerializerMethodField()
     source_url = serializers.CharField(source="source.url", read_only=True, default=None)
+    email_check = serializers.SerializerMethodField()
 
     class Meta:
         model = Opportunity
         fields = [
             "id", "company", "company_name", "title", "kind", "evidence_level", "evidence", "description", "requirements",
             "eligible_courses", "duration_months_min", "duration_months_max", "start_date", "deadline", "work_mode",
-            "application_method", "application_url", "application_phone", "locations", "skills", "source_url", "last_checked_at",
+            "application_method", "application_url", "application_email", "email_check", "application_phone", "locations", "skills", "source_url", "last_checked_at",
         ]
+
+    def get_email_check(self, opportunity):
+        """VALID / RISKY / INVALID / UNCHECKED for the address shown, so the student knows how far to trust it."""
+        if not opportunity.application_email:
+            return ""
+        contact = opportunity.company.contacts.filter(kind="EMAIL", value__iexact=opportunity.application_email).first()
+        return contact.check_status if contact else "UNCHECKED"
 
     def get_locations(self, opportunity):
         return [{"state": l.state, "city": l.city} for l in opportunity.locations.all()]
@@ -144,7 +152,7 @@ class OpportunityViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
         qs = (
             Opportunity.objects.filter(status=Opportunity.Status.OPEN, company__deleted_at__isnull=True)
             .filter(Q(deadline__isnull=True) | Q(deadline__gte=today))
-            .select_related("company", "source").prefetch_related("locations", "skills__skill")
+            .select_related("company", "source").prefetch_related("locations", "skills__skill", "company__contacts")
             .order_by("deadline", "-created_at")
         )
         if params.get("search"):

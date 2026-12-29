@@ -379,3 +379,14 @@ class ReachableChannelTests(BaseTest):
         self.assertIn("Call Me Co", text)
         self.assertIn("Ada Obi", text)
         self.assertLess(len(text.split()), 120)
+
+
+class OpportunityListShowsContactTests(PlacementBase):
+    def test_the_listing_shows_the_email_and_how_far_it_is_trusted(self):
+        from apps.opportunities.services import ensure_speculative_opportunity
+        company = self.company("Shown Ltd", email="hr@shown.ng")
+        company.contacts.update(check_status="VALID")
+        ensure_speculative_opportunity(company)
+        res = self.client_for(self.make_user("s@example.com")).get("/api/v1/opportunities/")
+        row = res.data["results"][0]
+        self.assertEqual((row["application_email"], row["email_check"]), ("hr@shown.ng", "VALID"))

@@ -150,7 +150,9 @@ export function opportunities() {
         h("p", { class: "muted" }, [o.duration_months_min || o.duration_months_max ? `${o.duration_months_min || "?"}-${o.duration_months_max || "?"} months` : null,
           o.deadline ? `Apply by ${date(o.deadline)}` : null, o.eligible_courses.length ? `Courses: ${o.eligible_courses.join(", ")}` : "Any course",
           o.skills.length ? `Skills: ${o.skills.map((s) => s.name).join(", ")}` : null].filter(Boolean).join(" · ")),
-        o.application_phone ? h("p", { class: "muted" }, `Phone / WhatsApp: ${o.application_phone}`) : null,
+        o.application_email ? h("p", {}, "Email: ", h("a", { href: `mailto:${o.application_email}` }, o.application_email), " ",
+          o.email_check === "VALID" ? tag("Mailbox confirmed", "good") : o.email_check === "RISKY" ? tag("Domain works, mailbox not confirmed", "wait") : null) : null,
+        o.application_phone ? h("p", {}, "Phone / WhatsApp: ", h("a", { href: `tel:${o.application_phone}` }, o.application_phone)) : null,
         o.source_url ? h("small", {}, "Source: ", h("a", { href: o.source_url, target: "_blank", rel: "noopener noreferrer" }, o.source_url)) : null))
         : empty("Nothing matches these filters", "Try another state, or clear the search."),
     ];
