@@ -4,7 +4,7 @@ import email.policy
 from unittest import mock
 
 import requests
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.agents import engine
@@ -361,3 +361,37 @@ class PlacementFlowTests(PlacementBase):
             self.assertEqual(response.status_code, 404)
         stolen = engine.create_task(other.handler._force_user, "applications.submit", {"application_id": str(application.pk)})
         self.assertEqual(engine.run_task(stolen.pk), TaskStatus.FAILED)
+
+
+class CvContentTests(TestCase):
+    facts = {"full_name": "A B", "email": "a@b.ng", "phone": "", "institution": "UNIMED", "department": "CS", "course": "Computer Science",
+             "level": "200", "skills": ["Python", "Django"], "skill_levels": {"Python": "advanced", "Django": "beginner"}, "coursework": [],
+             "projects": [{"title": "Shop", "organization": "", "description": "Built a shop. It takes orders.", "url": "", "dates": ""}],
+             "certifications": [], "experience": [], "placement_type": "SIWES", "duration_months": 6, "start_date": ""}
+
+    def setUp(self):
+        from apps.students.models import Skill
+        for name in ("Python", "Django", "React", "Java"):
+            Skill.objects.get_or_create(slug=name.lower(), defaults={"name": name})
+
+    def test_plain_content_without_ai(self):
+        content = documents.cv_content(self.facts)
+        self.assertIn("Computer Science", content["summary"])
+        self.assertTrue(content["projects"]["Shop"])
+        self.assertTrue(documents.cv_pdf(self.facts, content).startswith(b"%PDF"))
+
+    def test_ai_text_that_invents_skills_is_rejected(self):
+        from unittest import mock
+        fake = mock.Mock(data={"summary": "A strong student who built everything in Java and React with great results for clients.", "projects": [], "experience": []})
+        with mock.patch.object(documents.llm, "configured", return_value=True), mock.patch.object(documents.llm, "complete", return_value=fake):
+            content = documents.cv_content(self.facts)
+        self.assertNotIn("React", content["summary"])
+
+    def test_good_ai_text_is_used(self):
+        from unittest import mock
+        fake = mock.Mock(data={"summary": "Computer Science student who ships Django apps and wants hands-on experience in a real engineering team.",
+                               "projects": [{"title": "Shop", "bullets": ["Built an online shop that takes customer orders with Django."]}], "experience": []})
+        with mock.patch.object(documents.llm, "configured", return_value=True), mock.patch.object(documents.llm, "complete", return_value=fake):
+            content = documents.cv_content(self.facts)
+        self.assertTrue(content["summary"].startswith("Computer Science student who ships"))
+        self.assertEqual(content["projects"]["Shop"], ["Built an online shop that takes customer orders with Django."])

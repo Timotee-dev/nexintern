@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import json
 from xml.sax.saxutils import escape
 
 from django.db.models import Max
+from pydantic import BaseModel
 from django.utils import timezone
 
 from apps.ai_engine import llm
@@ -23,11 +25,19 @@ from .models import ApplicationDocument
 K = ApplicationDocument.Kind
 
 
+def _span(start, end) -> str:
+    if not start and not end:
+        return ""
+    fmt = lambda d: d.strftime("%b %Y")  # noqa: E731
+    return f"{fmt(start)} - {fmt(end) if end else 'Present'}" if start else fmt(end)
+
+
 def build_facts(profile) -> dict:
     user, preference = profile.user, profile.preference
     experiences = list(profile.experiences.filter(confirmed=True).order_by("-start_date", "-created_at"))
     pick = lambda kind: [  # noqa: E731
-        {"title": e.title, "organization": e.organization, "description": e.description.strip()} for e in experiences if e.kind == kind
+        {"title": e.title, "organization": e.organization, "description": e.description.strip(), "url": e.url, "dates": _span(e.start_date, e.end_date)}
+        for e in experiences if e.kind == kind
     ]
     return {
         "full_name": user.full_name, "email": user.email, "phone": user.phone,
@@ -254,31 +264,256 @@ def text_pdf(text: str, title: str = "") -> bytes:
     return buffer.getvalue()
 
 
-def cv_pdf(facts: dict) -> bytes:
-    """A plain one-column CV built only from confirmed profile facts. Empty sections are left out."""
-    def section(title, lines):
-        return f"{title.upper()}\n" + "\n".join(lines) if lines else ""
+def _bullets(text: str) -> list[str]:
+    """One bullet per line, or per sentence when it was written as a paragraph."""
+    lines = [ln.strip(" -*\u2022\t") for ln in text.splitlines() if ln.strip()]
+    if len(lines) == 1 and len(lines[0]) > 110:
+        lines = [p.strip().rstrip(".") + "." for p in re.split(r"(?<=[.!?])\s+", lines[0]) if p.strip()]
+    return lines
 
-    def entries(items):
-        return [" - ".join(p for p in [i["title"], i["organization"]] if p) + (f": {i['description']}" if i["description"] else "") for i in items]
 
-    education = " ".join(p for p in [facts["course"], f"({_level(facts['level'])})" if facts["level"] else ""] if p)
+_SKILL_GROUPS = (
+    ("Languages", ("python", "java", "javascript", "typescript", "c++", "c#", "c", "php", "sql", "go", "kotlin", "dart", "html", "css", "bash")),
+    ("Frameworks", ("django", "django rest framework", "drf", "flask", "fastapi", "react", "next.js", "node.js", "express", "spring", "laravel", "flutter", "celery", "bootstrap", "tailwind")),
+    ("Data and AI", ("machine learning", "data analysis", "pandas", "numpy", "tensorflow", "pytorch", "excel", "power bi", "tableau", "postgresql", "mysql", "sqlite", "mongodb")),
+    ("Security", ("network security", "cryptography", "ethical hacking", "penetration testing", "information security", "digital forensics", "incident response", "risk assessment", "security operations", "wireshark", "kali linux", "cloud security")),
+    ("Tools", ("git", "github", "docker", "linux", "postman", "figma", "aws", "render", "vs code")),
+)
+
+
+def _group_skills(names) -> list[tuple[str, list[str]]]:
+    groups, used = [], set()
+    for title, keys in _SKILL_GROUPS:
+        found = [n for n in names if n.lower() in keys and n not in used]
+        if found:
+            groups.append((title, found))
+            used.update(found)
+    rest = [n for n in names if n not in used]
+    if rest:
+        groups.append(("Other skills" if groups else "Skills", rest))
+    return groups
+
+
+def _plain_summary(facts: dict) -> str:
     who = " ".join(p for p in [_level(facts["level"]), facts["course"], "student"] if p)
-    summary = f"{who[:1].upper() + who[1:]}" + (f" at {facts['institution']}" if facts["institution"] else "") + f", seeking a {_placement(facts)}{_start(facts)}."
-    skill_lines = [", ".join(n for n in facts["skills"] if facts["skill_levels"].get(n) in PRACTISED)] if any(facts["skill_levels"].get(n) in PRACTISED for n in facts["skills"]) else []
-    studied = [n for n in facts["skills"] if facts["skill_levels"].get(n) not in PRACTISED]
-    blocks = [
-        facts["full_name"] + "\n" + " | ".join(p for p in [facts["email"], facts["phone"]] if p),
-        section("Profile", [summary]) if who != "student" or facts["institution"] else "",
-        section("Education", [", ".join(p for p in [education, facts["department"], facts["institution"]] if p)] if education or facts["institution"] else []),
-        section("Skills", skill_lines),
-        section("Knowledge areas (studied)" if skill_lines else "Knowledge areas", [", ".join(studied)] if studied else []),
-        section("Relevant coursework", [", ".join(facts["coursework"])] if facts["coursework"] else []),
-        section("Projects", entries(facts["projects"])),
-        section("Experience", entries(facts["experience"])),
-        section("Certifications", entries(facts["certifications"])),
-    ]
-    return text_pdf("\n\n".join(b for b in blocks if b), title=f"{facts['full_name']} - CV")
+    first = f"{who[:1].upper() + who[1:]}" + (f" at {facts['institution']}" if facts["institution"] else "") + "."
+    practised = [n for n in facts["skills"] if facts["skill_levels"].get(n) in PRACTISED]
+    studied = [n for n in facts["skills"] if n not in practised]
+    parts = [first]
+    if practised:
+        parts.append(f"Hands-on with {_join(practised[:5])}" + (f", with {len(facts['projects'])} project{'s' if len(facts['projects']) != 1 else ''} built." if facts["projects"] else "."))
+    if studied:
+        parts.append(f"Has studied {_join(studied[:5])} and is ready to turn theory into practice.")
+    parts.append(f"Looking for a {_placement(facts)}{_start(facts)} where I can contribute and grow.")
+    return " ".join(parts)
+
+
+class _CvProject(BaseModel):
+    title: str
+    bullets: list[str]
+
+
+class _CvSections(BaseModel):
+    summary: str
+    projects: list[_CvProject] = []
+    experience: list[_CvProject] = []
+
+
+_CV_WRITER = (
+    "You write the content of a one-page CV for a Nigerian university student seeking a placement. Make it sharp, confident and specific, "
+    "the way a strong career coach would. Use ONLY the facts given: never invent employers, numbers, results, tools, dates or skills. "
+    "Skills marked beginner were studied, not used in practice, so never say the student 'built' or 'used' them. "
+    "Return JSON: {\"summary\": 3 short sentences in the first person implied (no 'I'), covering who they are, what they can do and what they want; "
+    "\"projects\": [{\"title\": exact title given, \"bullets\": 2-4 bullets}], \"experience\": [same shape]}. "
+    "Each bullet starts with a strong past-tense action verb (Built, Designed, Implemented, Deployed, Integrated...), states what and how, "
+    "and stays under 22 words. Rewrite the student's own description, do not add claims beyond it. If a description is thin, write fewer bullets rather than pad."
+)
+
+
+def cv_content(facts: dict, *, user=None) -> dict:
+    """Summary and bullets for the CV. AI rewrites them when it can; every claim is checked against the facts, else the plain version is used."""
+    plain = {
+        "summary": _plain_summary(facts),
+        "projects": {i["title"]: _bullets(i["description"]) for i in facts["projects"]},
+        "experience": {i["title"]: _bullets(i["description"]) for i in facts["experience"]},
+    }
+    if not llm.configured():
+        return plain
+    wanted = {"projects": [i["title"] for i in facts["projects"]], "experience": [i["title"] for i in facts["experience"]]}
+    prompt = "FACTS: " + json.dumps({k: v for k, v in facts.items() if k not in ("email", "phone")}, ensure_ascii=False)
+    try:
+        result = llm.complete("cv_content", _CV_WRITER, prompt, tier="large", schema=_CvSections, user=user, max_tokens=1400)
+    except (llm.LLMUnavailable, llm.LLMBudgetExceeded, llm.PermanentError, llm.RetryableError):
+        return plain
+    except Exception:  # noqa: BLE001  the CV must still be built if the model misbehaves
+        return plain
+    data = result.data or {}
+    text = " ".join([data.get("summary", "")] + [b for k in ("projects", "experience") for e in data.get(k, []) for b in e.get("bullets", [])])
+    if len(data.get("summary", "")) < 60 or unsupported_skills(text, facts):
+        return plain
+    out = dict(plain, summary=data["summary"].strip())
+    for key in ("projects", "experience"):
+        for entry in data.get(key, []):
+            bullets = [b.strip() for b in entry.get("bullets", []) if 8 < len(b.strip()) < 220]
+            if entry.get("title") in wanted[key] and bullets:
+                out[key][entry["title"]] = bullets[:4]
+    return out
+
+
+def cv_pdf(facts: dict, content: dict | None = None) -> bytes:
+    """
+    A two-column A4 CV: dark name banner, tinted sidebar (contact, skills with level dots, studied topics, coursework) and a main
+    column (profile, education, projects, experience, certifications). Built only from confirmed facts.
+    """
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import BaseDocTemplate, Flowable, Frame, KeepTogether, ListFlowable, ListItem, PageTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.platypus.frames import Frame as _F  # noqa: F401
+
+    content = content or cv_content(facts)
+    navy, teal, mint = colors.HexColor("#0e1b2c"), colors.HexColor("#11a683"), colors.HexColor("#d9f3ec")
+    ink, grey, tint, rule = colors.HexColor("#1b2535"), colors.HexColor("#5d6b7e"), colors.HexColor("#eef2f6"), colors.HexColor("#d3dbe5")
+    W, H = A4
+    band, side_w, margin, gap = 42 * mm, 66 * mm, 12 * mm, 9 * mm
+
+    def style(name, **kw):
+        base = dict(fontName="Helvetica", fontSize=9.6, leading=13.4, textColor=ink)
+        base.update(kw)
+        return ParagraphStyle(name, **base)
+
+    S = {
+        "h": style("h", fontName="Helvetica-Bold", fontSize=11.5, leading=14, textColor=navy, spaceBefore=12, spaceAfter=1),
+        "body": style("body"),
+        "title": style("title", fontName="Helvetica-Bold", fontSize=10.6, leading=14),
+        "sub": style("sub", fontSize=9, leading=12.5, textColor=grey),
+        "date": style("date", fontSize=8.8, leading=14, textColor=teal, fontName="Helvetica-Bold", alignment=TA_RIGHT),
+        "bullet": style("bullet", fontSize=9.5, leading=13),
+        "sh": style("sh", fontName="Helvetica-Bold", fontSize=9.6, leading=12, textColor=navy, spaceBefore=11, spaceAfter=4),
+        "sk": style("sk", fontSize=9.2, leading=12),
+        "skgroup": style("skgroup", fontName="Helvetica-Bold", fontSize=7.8, leading=10, textColor=grey, spaceBefore=5, spaceAfter=1),
+        "contact": style("contact", fontSize=8.8, leading=12, textColor=ink),
+        "label": style("label", fontName="Helvetica-Bold", fontSize=7.6, leading=9.5, textColor=teal),
+    }
+    esc = escape
+    P = lambda text, key: Paragraph(esc(text), S[key])  # noqa: E731
+
+    class Dots(Flowable):
+        def __init__(self, n, total=5, width=24 * mm):
+            super().__init__()
+            self.n, self.total, self.width, self.height = n, total, width, 4 * mm
+
+        def draw(self):
+            for i in range(self.total):
+                self.canv.setFillColor(teal if i < self.n else rule)
+                self.canv.circle(i * 4.4 * mm + 1.6 * mm, 1.6 * mm, 1.3 * mm, stroke=0, fill=1)
+
+    def heading(text):
+        class Bar(Flowable):
+            def wrap(self, aw, ah):
+                self.aw = aw
+                return aw, 3.2 * mm
+
+            def draw(self):
+                self.canv.setStrokeColor(teal)
+                self.canv.setLineWidth(2)
+                self.canv.line(0, 1.2 * mm, 12 * mm, 1.2 * mm)
+                self.canv.setStrokeColor(rule)
+                self.canv.setLineWidth(0.6)
+                self.canv.line(12 * mm, 1.2 * mm, self.aw, 1.2 * mm)
+        return [P(text.upper(), "h"), Bar(), Spacer(1, 3)]
+
+    main_w = W - side_w - margin - gap - 2 * 6  # frame padding
+    # ---------- sidebar ----------
+    side = []
+    contact = [("EMAIL", facts["email"]), ("PHONE", facts["phone"]), ("SCHOOL", facts["institution"])]
+    for label, value in contact:
+        if value:
+            side += [P(label, "label"), P(value, "contact"), Spacer(1, 4)]
+    practised = [n for n in facts["skills"] if facts["skill_levels"].get(n) in PRACTISED]
+    studied = [n for n in facts["skills"] if n not in practised]
+    level_dots = {"beginner": 2, "intermediate": 3, "advanced": 5}
+    if practised:
+        side.append(P("SKILLS", "sh"))
+        for title, names in _group_skills(practised):
+            side.append(P(title.upper(), "skgroup"))
+            for n in names:
+                row = Table([[P(n, "sk"), Dots(level_dots.get(facts["skill_levels"].get(n), 3))]], colWidths=[side_w - margin - 6 - 28 * mm, 26 * mm])
+                row.hAlign = "LEFT"
+                row.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+                side.append(row)
+    if studied:
+        side.append(P("STUDIED" if practised else "KNOWLEDGE AREAS", "sh"))
+        for title, names in _group_skills(studied):
+            if len(_group_skills(studied)) > 1:
+                side.append(P(title.upper(), "skgroup"))
+            side += [P(n, "sk") for n in names]
+    if facts.get("coursework"):
+        side.append(P("COURSEWORK", "sh"))
+        side += [P(c, "sk") for c in facts["coursework"][:14]]
+
+    # ---------- main column ----------
+    def entry(title, org="", dates="", url="", bullets=()):
+        head = Table([[P(title, "title"), P(dates, "date")]], colWidths=[main_w * 0.7, main_w * 0.3] if dates else [main_w, 0])
+        head.hAlign = "LEFT"
+        head.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        block = [head]
+        meta = "  |  ".join(x for x in [org, url] if x)
+        if meta:
+            block.append(P(meta, "sub"))
+        if bullets:
+            block += [Spacer(1, 2), ListFlowable([ListItem(P(t, "bullet"), leftIndent=11) for t in bullets], bulletType="bullet", start="\u2022", leftIndent=11, bulletFontSize=8, bulletColor=teal)]
+        block.append(Spacer(1, 7))
+        return KeepTogether(block)
+
+    main = heading("Profile") + [P(content["summary"], "body")]
+    education = " - ".join(p for p in [facts["course"], facts["department"] if facts["department"] != facts["course"] else ""] if p)
+    if facts["institution"] or education:
+        main += heading("Education")
+        main.append(entry(facts["institution"] or education, org=(education if facts["institution"] else "") + (f"  ({_level(facts['level'])})" if facts["level"] else "")))
+    for title, key in (("Projects", "projects"), ("Experience", "experience")):
+        if facts[key]:
+            main += heading(title)
+            main += [entry(i["title"], i["organization"], i.get("dates", ""), i.get("url", ""), content[key].get(i["title"], [])) for i in facts[key]]
+    if facts["certifications"]:
+        main += heading("Certifications")
+        main += [entry(i["title"], i["organization"], i.get("dates", ""), i.get("url", ""), _bullets(i["description"])) for i in facts["certifications"]]
+
+    # ---------- page ----------
+    initials = "".join(w[0] for w in facts["full_name"].split()[:2]).upper()
+
+    def decorate(canvas, doc):
+        canvas.saveState()
+        canvas.setFillColor(tint)
+        canvas.rect(0, 0, side_w, H - (band if doc.page == 1 else 0), stroke=0, fill=1)
+        if doc.page == 1:
+            canvas.setFillColor(navy)
+            canvas.rect(0, H - band, W, band, stroke=0, fill=1)
+            canvas.setFillColor(teal)
+            canvas.rect(0, H - band, W, 1.6 * mm, stroke=0, fill=1)
+            canvas.setFillColor(colors.white)
+            size = 27 if len(facts["full_name"]) < 24 else 22
+            canvas.setFont("Helvetica-Bold", size)
+            canvas.drawString(margin, H - 19 * mm, facts["full_name"])
+            canvas.setFillColor(mint)
+            canvas.setFont("Helvetica", 10.5)
+            tag = " | ".join(p for p in [facts["course"], f"{_level(facts['level'])} student" if facts["level"] else "student"] if p)
+            canvas.drawString(margin, H - 27.5 * mm, tag)
+            canvas.setFillColor(teal)
+            canvas.setFont("Helvetica-Bold", 9.5)
+            canvas.drawString(margin, H - 34.5 * mm, f"SEEKING: {_placement(facts).upper()}")
+            Frame(margin - 6, 10 * mm, side_w - margin - 6 + 6, H - band - 16 * mm, leftPadding=6, rightPadding=0, topPadding=0, bottomPadding=0).addFromList(side, canvas)
+        canvas.restoreState()
+
+    buffer = io.BytesIO()
+    doc = BaseDocTemplate(buffer, pagesize=A4, title=f"{facts['full_name']} - CV", author=facts["full_name"])
+    first = Frame(side_w + gap, 10 * mm, W - side_w - gap - margin, H - band - 16 * mm, id="m1")
+    later = Frame(side_w + gap, 12 * mm, W - side_w - gap - margin, H - 24 * mm, id="m2")
+    doc.addPageTemplates([PageTemplate(id="first", frames=[first], onPage=decorate, autoNextPageTemplate="later"), PageTemplate(id="later", frames=[later], onPage=decorate)])
+    doc.build(main)
+    return buffer.getvalue()
 
 
 GENERATED_CV_NAME = "CV (built by NEXINTERN).pdf"
@@ -299,7 +534,7 @@ def ensure_cv(profile):
     facts = build_facts(profile)
     if not (facts["institution"] or facts["course"] or facts["skills"]):
         return None
-    data = cv_pdf(facts)
+    data = cv_pdf(facts, cv_content(facts, user=profile.user))
     digest = hashlib.sha256(data).hexdigest()
     current = cvs.first()
     if current and current.sha256 == digest:

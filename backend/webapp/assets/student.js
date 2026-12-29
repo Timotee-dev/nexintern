@@ -348,7 +348,8 @@ export function profile() {
     const skillForm = form([{ name: "name", label: "Add a skill or area you know", required: true, placeholder: "Python, or Network Security" },
       { name: "level", label: "How well do you know it?", type: "select", options: [["beginner", "I have studied it (theory)"], ["intermediate", "I have used it"], ["advanced", "I use it confidently"]], hint: "Be honest: applications describe it exactly as you say here." }], async (v) => { await post("/students/me/skills/", v); reload(); }, "Add");
     const expForm = form([{ name: "kind", label: "Type", type: "select", options: [["COURSEWORK", "Course or topic I have studied"], ["PROJECT", "Project"], ["CERTIFICATION", "Certification"], ["EXPERIENCE", "Work experience"]] },
-      { name: "title", label: "Title", required: true }, { name: "organization", label: "Organisation" }, { name: "description", label: "What you did", type: "textarea", rows: 2 }],
+      { name: "title", label: "Title", required: true }, { name: "organization", label: "Organisation or what it is" }, { name: "url", label: "Link (optional)", type: "url", placeholder: "https://" },
+      { name: "description", label: "What you did", type: "textarea", rows: 4, hint: "One point per line. Each line becomes a bullet on your CV." }],
     async (v) => { await post("/students/me/experiences/", v); reload(); }, "Add");
     return [
       reading ? h("div", { class: "notice" }, "Your CV is still being read. Skills found in it will appear here. ", act("Check again", reload, { class: "quiet" })) : null,
