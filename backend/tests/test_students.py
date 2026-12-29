@@ -119,7 +119,7 @@ class OnboardingTests(BaseTest):
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual(res.data["university_name"], self.uni.name)
         self.assertEqual(res.data["preference"]["preferred_states"], ["Lagos", "Ondo"])
-        self.assertEqual(res.data["missing"], ["skills", "cv"])
+        self.assertEqual(res.data["missing"], ["skills"])  # a CV is not required: one is built from the profile
         self.assertEqual(self.api.post(f"{ME}complete-onboarding/").status_code, 400)
 
     def test_department_must_belong_to_university(self):

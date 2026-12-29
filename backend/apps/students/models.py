@@ -66,6 +66,7 @@ class StudentExperience(BaseModel):
         PROJECT = "PROJECT"
         CERTIFICATION = "CERTIFICATION"
         EXPERIENCE = "EXPERIENCE"
+        COURSEWORK = "COURSEWORK", "Course or topic studied"
 
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="experiences")
     kind = models.CharField(max_length=16, choices=Kind.choices)

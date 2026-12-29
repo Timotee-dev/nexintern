@@ -44,7 +44,7 @@ def skills_mentioned(text: str, vocabulary=None) -> list[Skill]:
 
 # --- onboarding ---------------------------------------------------------------
 def missing_for_placement(profile) -> list[str]:
-    """What the placement agent still needs before it can work for this student."""
+    """What the placement agent still needs before it can work for this student. A CV is not needed: NEXINTERN builds one from the profile."""
     preference = getattr(profile, "preference", None)
     checks = {
         "university": profile.university_id,
@@ -55,7 +55,6 @@ def missing_for_placement(profile) -> list[str]:
         "preference.expected_start_date": preference and preference.expected_start_date,
         "preference.preferred_states": preference and preference.preferred_states,
         "skills": profile.skills.filter(confirmed=True).exists(),
-        "cv": profile.documents.filter(kind=StudentDocument.Kind.CV, deleted_at__isnull=True).exists(),
     }
     return [name for name, present in checks.items() if not present]
 

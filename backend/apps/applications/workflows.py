@@ -182,6 +182,7 @@ def _attachment_kinds(profile):
 
 def _prepare(ctx):
     profile = _profile_of(ctx)
+    documents.ensure_cv(profile)  # no CV of her own: build one from the profile so every application has one attached
     facts, prepared = documents.build_facts(profile), []
     for item in ctx.outputs["match"]["selected"]:
         ctx.heartbeat()
@@ -254,6 +255,7 @@ def _freeze(ctx):
     if application.status not in (S.DOCUMENTS_PREPARED, S.AWAITING_APPROVAL):
         raise PermanentError(f"This application is {application.status}; it cannot be submitted from here.")
     opportunity, company, user = application.opportunity, application.opportunity.company, ctx.task.user
+    documents.ensure_cv(application.student)  # keeps a built CV in step with the profile until the moment it is frozen for approval
     email_doc, cover = documents.latest(application, K.EMAIL_BODY), documents.latest(application, K.COVER_LETTER)
     if email_doc is None:
         raise PermanentError("The application has no message to send.")

@@ -3,7 +3,7 @@ import { api, post, list, download, session, h, go, link, form, toast, act, dial
 const MISSING = {
   university: "your institution", course_of_study: "your course", academic_level: "your level", state_of_residence: "your state of residence",
   "preference.duration_months": "how long a placement you need", "preference.expected_start_date": "when you can start",
-  "preference.preferred_states": "the states you can work in", skills: "at least one confirmed skill", cv: "your CV (upload it under Documents)",
+  "preference.preferred_states": "the states you can work in", skills: "at least one confirmed skill",
 };
 const STEPS = {
   check_profile: "Checking your profile", discover: "Searching the web for organisations", select_companies: "Listing organisations to look at", research: "Reading company websites",
@@ -250,7 +250,7 @@ export function documents() {
         h("div", {}, h("b", {}, fileKind(d.kind)), " ", reading[d.extraction_status] || null, h("br"), h("small", {}, `${d.original_name} · ${Math.ceil(d.size_bytes / 1024)} KB · ${date(d.created_at)}`)),
         h("div", { class: "row" }, act("Download", () => download(`/documents/${d.id}/download/`, d.original_name)),
           act("Delete", async () => { if (confirm(`Delete ${d.original_name}? The file is removed permanently.`)) { await api(`/documents/${d.id}/`, { method: "DELETE" }); reload(); } }, { class: "danger" }))))))) : empty("No documents yet", "Upload your CV and SIWES introduction letter to get started."),
-      h("div", { class: "sheet" }, h("h2", {}, "CV from your profile"), h("p", {}, "A plain CV built only from the details and skills you have confirmed."), act("Download CV (PDF)", () => download("/students/me/cv.pdf", "cv.pdf")))];
+      h("div", { class: "sheet" }, h("h2", {}, "CV from your profile"), h("p", {}, "No CV yet? You do not need one. NEXINTERN builds a plain CV from the details and skills you have confirmed and attaches it to your applications. Upload your own and that one is used instead."), act("Download CV (PDF)", () => download("/students/me/cv.pdf", "cv.pdf")))];
   }, "Private to you. An employer sees a file only when you approve sending it with an application.");
   node.then((n) => poll(n, 5000, () => live));
   return node;
@@ -258,7 +258,7 @@ export function documents() {
 
 export function profile() {
   return page("Profile", async (reload) => {
-    const [me, skills, experiences, tasks] = await Promise.all([api("/students/me/"), api("/students/me/skills/"), api("/students/me/experiences/"), api("/agents/tasks/")]);
+    const [me, skills, experiences, tasks, docs] = await Promise.all([api("/students/me/"), api("/students/me/skills/"), api("/students/me/experiences/"), api("/agents/tasks/"), list("/documents/")]);
     const reading = tasks.results.some((t) => t.workflow === "documents.extract_cv" && ACTIVE.includes(t.status));
     const pref = me.preference;
     // Institution picker: type a name or short name (UNILAG, FUTA), then choose from the matches.
@@ -307,8 +307,20 @@ export function profile() {
       await api("/students/me/", { method: "PATCH", body }); toast("Profile saved."); reload();
     }, "Save profile");
     const suggested = skills.filter((s) => !s.confirmed), confirmed = skills.filter((s) => s.confirmed);
-    const skillForm = form([{ name: "name", label: "Add a skill", required: true, placeholder: "Python" }], async (v) => { await post("/students/me/skills/", v); reload(); }, "Add");
-    const expForm = form([{ name: "kind", label: "Type", type: "select", options: [["PROJECT", "Project"], ["CERTIFICATION", "Certification"], ["EXPERIENCE", "Work experience"]] },
+    // Your CV: upload one here, or use the one NEXINTERN builds from this page.
+    const cvs = docs.filter((d) => d.kind === "CV"), ownCv = cvs.find((d) => !d.original_name.startsWith("CV (built by NEXINTERN)"));
+    const cvUpload = form([{ name: "file", label: ownCv ? "Replace your CV" : "Upload your CV", type: "file", required: true, accept: ".pdf,.docx", hint: "PDF or DOCX, up to 5 MB. We read it and suggest skills for you to confirm." }],
+      async (v) => { const data = new FormData(); data.append("kind", "CV"); data.append("file", v.file); const made = await api("/documents/", { method: "POST", form: data });
+        toast(made.extraction_task ? "Uploaded. Your CV is being read for skills." : "Uploaded."); reload(); }, ownCv ? "Replace CV" : "Upload CV");
+    const cvSheet = h("div", { class: "sheet" }, h("h2", {}, "Your CV"),
+      ownCv ? h("div", { class: "spread", style: "margin-bottom:.8rem" }, h("div", {}, h("b", {}, ownCv.original_name), h("br"), h("small", {}, `${Math.ceil(ownCv.size_bytes / 1024)} KB · ${date(ownCv.created_at)}`)),
+        h("div", { class: "row" }, act("Download", () => download(`/documents/${ownCv.id}/download/`, ownCv.original_name)),
+          act("Delete", async () => { if (confirm(`Delete ${ownCv.original_name}? NEXINTERN will go back to building a CV from your profile.`)) { await api(`/documents/${ownCv.id}/`, { method: "DELETE" }); reload(); } }, { class: "danger" })))
+        : h("p", {}, "You have not uploaded a CV, and you do not need one. NEXINTERN builds a plain CV from the details, skills and coursework on this page and attaches it to your applications. If you have a CV, upload it here and it is used instead."),
+      cvUpload, ownCv ? null : act("Preview the CV NEXINTERN builds for me", () => download("/students/me/cv.pdf", "cv.pdf"), { class: "quiet" }));
+    const skillForm = form([{ name: "name", label: "Add a skill or area you know", required: true, placeholder: "Python, or Network Security" },
+      { name: "level", label: "How well do you know it?", type: "select", options: [["beginner", "I have studied it (theory)"], ["intermediate", "I have used it"], ["advanced", "I use it confidently"]], hint: "Be honest: applications describe it exactly as you say here." }], async (v) => { await post("/students/me/skills/", v); reload(); }, "Add");
+    const expForm = form([{ name: "kind", label: "Type", type: "select", options: [["COURSEWORK", "Course or topic I have studied"], ["PROJECT", "Project"], ["CERTIFICATION", "Certification"], ["EXPERIENCE", "Work experience"]] },
       { name: "title", label: "Title", required: true }, { name: "organization", label: "Organisation" }, { name: "description", label: "What you did", type: "textarea", rows: 2 }],
     async (v) => { await post("/students/me/experiences/", v); reload(); }, "Add");
     return [
@@ -316,6 +328,7 @@ export function profile() {
       me.missing.length ? h("div", { class: "notice" }, "Still needed: ", me.missing.map((m) => MISSING[m] || m).join(", "), ".") : h("div", { class: "notice good" }, "Your profile has everything the placement assistant needs."),
       h("div", { class: "sheet" }, h("h2", {}, "Institution"), chosenBox, h("div", { class: "picker" }, search, results)),
       h("div", { class: "sheet" }, h("h2", {}, "Studies and placement"), h("div", { class: "field" }, h("label", {}, "States you can work in"), states, h("div", { class: "hint" }, "Tap every state you could work in. Placements elsewhere are not suggested.")), details),
+      cvSheet,
       h("div", { class: "sheet" }, h("h2", {}, "Skills"),
         suggested.length ? h("div", { class: "notice" }, h("b", {}, "Found in your CV. Confirm the ones that are true:"), h("div", { class: "row", style: "margin-top:.5rem" }, suggested.map((s) => h("span", { class: "row" },
           act(`✓ ${s.name}`, async () => { await post(`/students/me/skills/${s.id}/confirm/`); reload(); }), act("✕", async () => { await api(`/students/me/skills/${s.id}/`, { method: "DELETE" }); reload(); }, { class: "quiet", "aria-label": `Remove ${s.name}` }))))) : null,

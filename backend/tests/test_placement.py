@@ -163,11 +163,35 @@ class PlacementFlowTests(PlacementBase):
         return AgentApproval.objects.get(application=self.application(), status="PENDING")
 
     def test_incomplete_profile_stops_with_a_clear_message(self):
-        StudentDocument.objects.all().update(deleted_at=timezone.now())
+        self.user.student_profile.skills.all().delete()
         task = self.find()
         self.assertEqual(task.status, TaskStatus.FAILED)
-        self.assertIn("Still needed: cv", task.last_error)
+        self.assertIn("Still needed: skills", task.last_error)
         self.assertEqual(Application.objects.count(), 0)
+
+    def test_a_student_with_no_cv_still_applies_with_one_built_from_her_profile(self):
+        from apps.applications import documents
+        from apps.students.models import StudentExperience, StudentSkill
+        StudentDocument.objects.all().update(deleted_at=timezone.now())
+        profile = self.user.student_profile
+        profile.skills.all().update(level="beginner")
+        StudentExperience.objects.create(student=profile, kind="COURSEWORK", title="Network security fundamentals")
+        task = self.find()
+        self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
+        cv = profile.documents.get(kind="CV", deleted_at__isnull=True)
+        self.assertEqual(cv.original_name, documents.GENERATED_CV_NAME)
+        text = documents.build_facts(profile)
+        self.assertIn("Network security fundamentals", text["coursework"])
+        body = self.application().documents.get(kind="EMAIL_BODY").content
+        self.assertIn("my CV", body)  # the email says a CV is attached
+        self.assertNotIn("My skills include", body)  # theory-only skills are never described as used
+        self.assertIn("studied", body)
+
+    def test_an_uploaded_cv_is_never_replaced_by_the_built_one(self):
+        from apps.applications import documents
+        before = list(StudentDocument.objects.filter(kind="CV", deleted_at__isnull=True).values_list("pk", flat=True))
+        documents.ensure_cv(self.user.student_profile)
+        self.assertEqual(list(StudentDocument.objects.filter(kind="CV", deleted_at__isnull=True).values_list("pk", flat=True)), before)
 
     def test_nothing_suitable_is_reported_honestly(self):
         self.acme.locations.all().delete()
