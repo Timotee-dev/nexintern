@@ -58,8 +58,12 @@ async function shell(user, path, content) {
   if (counts.unread) api("/notifications/unread-count/").then((d) => set("unread", d.unread)).catch(() => {});
   if (counts.approvals) api("/approvals/?status=pending").then((d) => set("approvals", d.count)).catch(() => {});
   const signOut = h("button", { type: "button", onclick: () => { session.store.clear(); session.user = null; go("/"); } }, "Sign out");
-  return h("div", { class: "shell" },
-    h("aside", { class: "side" }, brand(HOME[user.role]), h("nav", { "aria-label": "Main" }, items), h("div", { class: "who" }, h("span", { class: "avatar", "aria-hidden": "true" }, user.full_name.trim().charAt(0).toUpperCase()), h("div", {}, h("b", {}, user.full_name), h("br"), user.email), signOut)),
+  const topbar = h("header", { class: "topbar" }, brand(HOME[user.role]), h("div", { class: "row" }, h("span", { class: "avatar", "aria-hidden": "true" }, user.full_name.trim().charAt(0).toUpperCase()), signOutTop()));
+  const nav = h("nav", { "aria-label": "Main" }, items);
+  requestAnimationFrame(() => nav.querySelector("a.on")?.scrollIntoView({ inline: "center", block: "nearest" })); // on a phone, show the page you are on
+  function signOutTop() { return h("button", { type: "button", class: "quiet", onclick: () => { session.store.clear(); session.user = null; go("/"); } }, "Sign out"); }
+  return h("div", { class: "shell" }, topbar,
+    h("aside", { class: "side" }, brand(HOME[user.role]), nav, h("div", { class: "who" }, h("span", { class: "avatar", "aria-hidden": "true" }, user.full_name.trim().charAt(0).toUpperCase()), h("div", {}, h("b", {}, user.full_name), h("br"), user.email), signOut)),
     h("main", { class: "main" }, user.email_verified_at ? null : verifyNotice(), content));
 }
 
