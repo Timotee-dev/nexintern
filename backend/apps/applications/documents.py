@@ -94,9 +94,24 @@ def skills_sentence(facts) -> str:
     return " ".join(parts)
 
 
+def company_context(opportunity) -> dict:
+    """What we actually know about the organisation, so each email can say something true and specific about it."""
+    company = opportunity.company
+    does = (company.description or company.industry or "").strip()[:300]
+    page = ""
+    for source in company.sources.exclude(excerpt="").exclude(source_type="OTHER_PUBLIC").order_by("created_at")[:2]:
+        page = " ".join(source.excerpt.split())[:600]
+        break
+    place = ", ".join(p for p in [getattr(opportunity.locations.first(), "city", ""), getattr(opportunity.locations.first(), "state", "")] if p)
+    return {"name": company.name, "what_it_does": does, "from_its_website": page, "place": place}
+
+
 def _body_paragraphs(facts, opportunity) -> list[str]:
     company = opportunity.company.name
     paragraphs = [f"{_intro(facts)} I am writing to apply for a {_placement(facts)} at {company}{_start(facts)}."]
+    does = company_context(opportunity)["what_it_does"]
+    if does and len(does) <= 120 and "\n" not in does:
+        paragraphs[0] += f" I am drawn to {company} because of its work in {does[:1].lower() + does[1:].rstrip('.')}."
     detail = []
     if facts["skills"]:
         detail.append(skills_sentence(facts))
@@ -164,7 +179,10 @@ def template_phone_message(facts, opportunity) -> str:
 _WRITER = (
     "You write short, sincere application messages for Nigerian students seeking industrial training or internships. "
     "Use ONLY the facts in the FACTS JSON. Never add or imply skills, experience, grades, awards, certificates or projects "
-    "that are not listed there. A skill whose level in skill_levels is 'beginner' or empty has only been studied: say the student has studied it, never that they use it or have experience of it. Plain text, no markdown, British English, under 190 words. "
+    "that are not listed there. A skill whose level in skill_levels is 'beginner' or empty has only been studied: say the student has studied it, never that they use it or have experience of it. Plain text, no markdown, British English, 150 to 200 words, in short paragraphs. "
+    "Make the message specific to this company: say in one sentence why this company interests the student, using ONLY the COMPANY CONTEXT, "
+    "and connect it to one project, course or skill from FACTS that genuinely fits. If the context says little, keep that sentence general rather than guessing. "
+    "Never mention pay, fees or what the company charges. Never start with 'I hope this email finds you well'. "
     "Start with 'Dear Hiring Team,' and end with 'Yours faithfully,' followed by the student's name, phone and email."
 )
 
@@ -183,6 +201,7 @@ def write_email(facts, opportunity, attachment_kinds=(), *, user=None, task=None
     prompt = "\n".join([
         "FACTS: " + json.dumps(facts, ensure_ascii=False),
         f"COMPANY: {opportunity.company.name}",
+        "COMPANY CONTEXT (the only facts you may state about the company): " + json.dumps(company_context(opportunity), ensure_ascii=False),
         f"APPLYING FOR: {_placement(facts)}{_start(facts)}",
         "ADVERTISED OPENING: " + ("yes" if opportunity.evidence_level.startswith("CONFIRMED") else "no - say you would be grateful to be considered if a place is available"),
         "ATTACHMENTS TO MENTION: " + (attachments_sentence(attachment_kinds) or "none"),

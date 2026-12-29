@@ -170,6 +170,31 @@ export function applications() {
   });
 }
 
+export function emails() {
+  let live = false;
+  const node = page("Emails", async (reload) => {
+    const data = await api("/applications/drafts/");
+    live = data.results.some((d) => ["MATCHED", "SUBMITTING"].includes(d.status));
+    if (!data.count) return empty("No emails written yet", "Start a placement search. NEXINTERN writes a separate email for every organisation it finds, and they appear here.", link("/app/assistant", "Start a placement search", { class: "btn primary" }));
+    const copy = (text) => act("Copy", async () => { await navigator.clipboard.writeText(text); toast("Copied."); }, { class: "quiet" });
+    const check = (d) => d.email_check === "VALID" ? tag("Mailbox confirmed", "good") : d.email_check === "RISKY" ? tag("Mailbox not confirmed", "wait") : null;
+    const sent = (d) => ["SUBMITTED", "UNDER_REVIEW", "INTERVIEW_INVITED", "ACCEPTED", "REJECTED"].includes(d.status);
+    return [h("p", { class: "muted" }, `${data.count} email${data.count === 1 ? "" : "s"}, each written for one organisation. Nothing is sent until you approve it.`),
+      data.results.map((d) => h("div", { class: "sheet" },
+        h("div", { class: "spread" }, h("div", {}, h("h3", {}, d.company), h("small", {}, d.channel === "PHONE" ? `WhatsApp or call ${d.to_phone}` : `To ${d.to_email}`, " ", check(d))), status(d.status)),
+        h("details", { style: "margin-top:.6rem" }, h("summary", {}, d.channel === "PHONE" ? "Read the message" : d.subject || "Read the email"),
+          h("div", { class: "letter", style: "margin-top:.6rem" }, d.channel === "PHONE" ? d.body : d.body),
+          d.call_script ? h("details", { style: "margin-top:.6rem" }, h("summary", {}, `Message for WhatsApp or a call (${d.to_phone})`), h("div", { class: "letter", style: "margin-top:.6rem" }, d.call_script)) : null),
+        d.next_action ? h("p", { class: "muted", style: "margin:.6rem 0 0" }, d.next_action) : null,
+        h("div", { class: "row", style: "margin-top:.7rem" },
+          link(`/app/applications/${d.id}`, sent(d) ? "View" : d.pending_approval ? "Review and send" : "Open", { class: d.pending_approval ? "btn primary" : "btn" }),
+          copy((d.channel === "PHONE" ? "" : `Subject: ${d.subject}\n\n`) + d.body),
+          d.to_phone ? h("a", { class: "btn", href: `https://wa.me/${d.to_phone.replace(/\D/g, "").replace(/^0/, "234")}`, target: "_blank", rel: "noopener noreferrer" }, "Open WhatsApp") : null)))];
+  }, "One email per organisation, written from your profile and what we know about the place.");
+  node.then((n) => poll(n, 5000, () => live));
+  return node;
+}
+
 function letter(p) {
   return h("div", { class: "letter" }, h("header", {},
     h("div", {}, h("span", {}, "To"), p.destination || ""), h("div", {}, h("span", {}, "From"), p.send_from || ""),

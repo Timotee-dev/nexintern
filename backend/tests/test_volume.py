@@ -390,3 +390,32 @@ class OpportunityListShowsContactTests(PlacementBase):
         res = self.client_for(self.make_user("s@example.com")).get("/api/v1/opportunities/")
         row = res.data["results"][0]
         self.assertEqual((row["application_email"], row["email_check"]), ("hr@shown.ng", "VALID"))
+
+
+class EmailDraftsTests(PlacementBase):
+    def test_each_email_names_the_company_and_says_what_is_known_about_it(self):
+        from apps.applications import documents
+        from apps.opportunities.services import ensure_speculative_opportunity
+        company = self.company("Ibadan Soft", email="hr@ibadansoft.ng")
+        company.industry = "Custom software and web applications for banks"
+        company.save()
+        opp = ensure_speculative_opportunity(company)
+        facts = documents.build_facts(self.user.student_profile)
+        text = documents.template_email(facts, opp)
+        self.assertIn("Ibadan Soft", text)
+        self.assertIn("because of its work in custom software and web applications for banks", text)
+        self.assertEqual(documents.company_context(opp)["name"], "Ibadan Soft")
+
+    def test_drafts_endpoint_lists_every_written_email_with_where_it_goes(self):
+        from apps.applications import documents
+        from apps.applications.models import Application, ApplicationDocument
+        from apps.opportunities.services import ensure_speculative_opportunity
+        opp = ensure_speculative_opportunity(self.company("Drafted Ltd", email="hr@drafted.ng"))
+        application = Application.objects.create(student=self.user.student_profile, opportunity=opp)
+        documents.add_document(application, ApplicationDocument.Kind.EMAIL_BODY, "Subject: SIWES application\n\nDear Hiring Team,\n\nHello.")
+        res = self.client_for(self.user).get("/api/v1/applications/drafts/")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["count"], 1)
+        row = res.data["results"][0]
+        self.assertEqual((row["company"], row["to_email"], row["subject"], row["channel"]), ("Drafted Ltd", "hr@drafted.ng", "SIWES application", "EMAIL"))
+        self.assertIn("Hello.", row["body"])

@@ -128,6 +128,30 @@ class ApplicationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
                    for name, statuses in PIPELINE]
         return Response({"total": len(rows), "columns": columns})
 
+    @action(detail=False, methods=["get"])
+    def drafts(self, request):
+        """Every email NEXINTERN has written for this student, newest first, with who it goes to and what stage it is at."""
+        rows = []
+        qs = self.get_queryset().prefetch_related("documents", "approvals", "opportunity__company__contacts").order_by("-created_at")
+        for application in qs:
+            email = documents.latest(application, ApplicationDocument.Kind.EMAIL_BODY)
+            if email is None:
+                continue
+            subject, body = documents.split_subject(email.content)
+            opportunity = application.opportunity
+            contact = opportunity.company.contacts.filter(kind="EMAIL", value__iexact=opportunity.application_email).first() if opportunity.application_email else None
+            approval = next((a for a in application.approvals.all() if a.status == AgentApproval.Status.PENDING), None)
+            script = documents.latest(application, ApplicationDocument.Kind.CALL_SCRIPT)
+            rows.append({
+                "id": str(application.pk), "company": opportunity.company.name, "title": opportunity.title, "status": application.status,
+                "next_action": application.next_action, "to_email": opportunity.application_email, "to_phone": opportunity.application_phone,
+                "email_check": contact.check_status if contact else ("" if not opportunity.application_email else "UNCHECKED"),
+                "channel": "PHONE" if (opportunity.application_method == "PHONE" and not opportunity.application_email) else "EMAIL",
+                "subject": subject, "body": body, "call_script": script.content if script else "",
+                "pending_approval": str(approval.pk) if approval else None, "created_at": application.created_at,
+            })
+        return Response({"count": len(rows), "results": rows})
+
     def _move(self, application, status, note=""):
         try:
             return transition(application, status, actor_type=STUDENT, actor=self.request.user, note=note)
