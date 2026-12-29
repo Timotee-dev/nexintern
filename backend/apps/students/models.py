@@ -8,6 +8,7 @@ class PlacementType(models.TextChoices):
     SIWES = "SIWES", "SIWES / industrial training"
     INTERNSHIP = "INTERNSHIP", "General internship"
     GRADUATE = "GRADUATE", "Graduate internship"
+    JOB = "JOB", "Remote job"
 
 
 class StudentProfile(BaseModel):

@@ -65,14 +65,20 @@ def _level(level):
     return f"{level}-level" if level.isdigit() else level
 
 
+def _is_job(facts) -> bool:
+    return facts["placement_type"] == PlacementType.JOB
+
+
 def _placement(facts):
+    if _is_job(facts):
+        return "remote software role" if "computer" in facts["course"].lower() or "software" in facts["course"].lower() else "remote role"
     months = f"{facts['duration_months']}-month " if facts["duration_months"] else ""
     kind = "SIWES (industrial training) placement" if facts["placement_type"] == PlacementType.SIWES else "internship"
     return f"{months}{kind}"
 
 
 def _start(facts):
-    if not facts["start_date"]:
+    if _is_job(facts) or not facts["start_date"]:
         return ""
     return " starting in " + timezone.datetime.fromisoformat(facts["start_date"]).strftime("%B %Y")
 
@@ -118,7 +124,10 @@ def company_context(opportunity) -> dict:
 
 def _body_paragraphs(facts, opportunity) -> list[str]:
     company = opportunity.company.name
-    paragraphs = [f"{_intro(facts)} I am writing to apply for a {_placement(facts)} at {company}{_start(facts)}."]
+    if _is_job(facts):
+        paragraphs = [f"{_intro(facts)} I am writing to apply for the {opportunity.title} role at {company}. I am looking for remote work and can work with a distributed team."]
+    else:
+        paragraphs = [f"{_intro(facts)} I am writing to apply for a {_placement(facts)} at {company}{_start(facts)}."]
     does = company_context(opportunity)["what_it_does"]
     if does and len(does) <= 120 and "\n" not in does:
         paragraphs[0] += f" I am drawn to {company} because of its work in {does[:1].lower() + does[1:].rstrip('.')}."
@@ -153,6 +162,8 @@ def attachments_sentence(attachment_kinds) -> str:
 
 
 def subject_for(facts, opportunity) -> str:
+    if _is_job(facts):
+        return f"Application for {opportunity.title}: {facts['full_name']}"
     kind = "SIWES placement" if facts["placement_type"] == PlacementType.SIWES else "Internship"
     tail = ", ".join(p for p in [facts["course"], facts["institution"]] if p)
     return f"{kind} application: {facts['full_name']}" + (f" ({tail})" if tail else "")
@@ -167,7 +178,7 @@ def template_email(facts, opportunity, attachment_kinds=()) -> str:
 def template_cover_letter(facts, opportunity) -> str:
     header = "\n".join(p for p in [facts["full_name"], facts["department"], facts["institution"], facts["phone"], facts["email"]] if p)
     addressee = "\n".join(["The Human Resources Manager,", opportunity.company.name + ","] + ([opportunity.company.headquarters + "."] if opportunity.company.headquarters else []))
-    title = f"APPLICATION FOR {_placement(facts).upper()}"
+    title = f"APPLICATION FOR {opportunity.title.upper()}" if _is_job(facts) else f"APPLICATION FOR {_placement(facts).upper()}"
     paragraphs = _body_paragraphs(facts, opportunity)
     paragraphs.append("I am eager to learn, to contribute to your team's work and to apply what I have studied in a professional setting. "
                       "I would welcome the opportunity to discuss my application.")
@@ -197,6 +208,13 @@ _WRITER = (
 )
 
 
+_JOB_RULES = (
+    " This is an application for an advertised remote JOB, not a placement: do not mention SIWES, industrial training or internships. "
+    "Address the role by its title, connect one or two of the student's real projects or confirmed skills to what the posting asks for, "
+    "and say plainly that the student is at university and looking for remote work. Never claim experience the FACTS do not show."
+)
+
+
 def unsupported_skills(text: str, facts: dict) -> list[str]:
     """Skills from the platform vocabulary that the text names but the student has not confirmed."""
     confirmed = {s.lower() for s in facts["skills"]}
@@ -212,12 +230,12 @@ def write_email(facts, opportunity, attachment_kinds=(), *, user=None, task=None
         "FACTS: " + json.dumps(facts, ensure_ascii=False),
         f"COMPANY: {opportunity.company.name}",
         "COMPANY CONTEXT (the only facts you may state about the company): " + json.dumps(company_context(opportunity), ensure_ascii=False),
-        f"APPLYING FOR: {_placement(facts)}{_start(facts)}",
+        f"APPLYING FOR: {_placement(facts)}{_start(facts)}" + (f" - the advertised job '{opportunity.title}'. JOB POSTING: {(opportunity.description + ' ' + opportunity.requirements)[:900]}" if _is_job(facts) else ""),
         "ADVERTISED OPENING: " + ("yes" if opportunity.evidence_level.startswith("CONFIRMED") else "no - say you would be grateful to be considered if a place is available"),
         "ATTACHMENTS TO MENTION: " + (attachments_sentence(attachment_kinds) or "none"),
     ])
     try:
-        result = llm.complete("application_email", _WRITER, prompt, tier="large", user=user, task=task,
+        result = llm.complete("application_email", _WRITER + (_JOB_RULES if _is_job(facts) else ""), prompt, tier="large", user=user, task=task,
                               input_summary={"opportunity_id": str(opportunity.pk)})
     except (llm.LLMUnavailable, llm.LLMBudgetExceeded):
         return template, None

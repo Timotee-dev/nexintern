@@ -395,3 +395,74 @@ class CvContentTests(TestCase):
             content = documents.cv_content(self.facts)
         self.assertTrue(content["summary"].startswith("Computer Science student who ships"))
         self.assertEqual(content["projects"]["Shop"], ["Built an online shop that takes customer orders with Django."])
+
+
+class RemoteJobTests(PlacementBase):
+    def setUp(self):
+        super().setUp()
+        self.profile = self.user.student_profile
+        self.profile.preference.placement_type = "JOB"
+        self.profile.preference.save()
+
+    def ctx(self):
+        return mock.Mock(task=mock.Mock(user=self.user), heartbeat=lambda: None, use_tool_call=lambda: None)
+
+    def leads(self):
+        from apps.companies.discovery import Lead
+        return [Lead("Backend Engineer at Acme", "https://boards.greenhouse.io/acme/jobs/1", "Remote Django role", "Remote worldwide. Python, Django."),
+                Lead("10 tips for job hunting", "https://blog.example.com/tips", "tips", "")]
+
+    def test_job_needs_no_placement_dates(self):
+        from apps.students.services import missing_for_placement
+        self.profile.preference.duration_months = None
+        self.profile.preference.expected_start_date = None
+        self.profile.preference.preferred_states = []
+        self.profile.preference.save()
+        self.profile.state_of_residence = ""
+        self.assertEqual(missing_for_placement(self.profile), [])
+
+    def test_discovery_keeps_only_remote_postings(self):
+        from apps.opportunities import remote_jobs
+        from apps.opportunities.models import Opportunity
+        posting = remote_jobs.JobPosting(is_job_posting=True, company="Acme", role="Backend Engineer", remote=True, open_to_nigeria="yes",
+                                         summary="Build APIs.", requirements="Python and Django")
+        with override_settings(SEARCH_PROVIDER="tavily", SEARCH_API_KEY="x"), mock.patch.object(remote_jobs.discovery, "search", return_value=self.leads()), \
+                mock.patch.object(remote_jobs, "_read", side_effect=lambda lead, *a: posting if "greenhouse" in lead.url else remote_jobs.JobPosting()):
+            out = remote_jobs.discover(self.ctx(), self.profile, [])
+        self.assertEqual(len(out["found"]), 1)
+        job = Opportunity.objects.get(kind="JOB")
+        self.assertEqual(job.application_url, "https://boards.greenhouse.io/acme/jobs/1")
+        self.assertEqual(job.work_mode, "REMOTE")
+        self.assertEqual(job.evidence_level, "CONFIRMED_JOB")
+        self.assertEqual(job.application_method, "WEB_FORM")
+        self.assertTrue(job.skills.filter(skill__name="Python").exists())
+
+    def test_posting_closed_to_nigeria_is_dropped(self):
+        from apps.opportunities import remote_jobs
+        from apps.opportunities.models import Opportunity
+        posting = remote_jobs.JobPosting(is_job_posting=True, company="Acme", role="Engineer", remote=True, open_to_nigeria="no")
+        with override_settings(SEARCH_PROVIDER="tavily", SEARCH_API_KEY="x"), mock.patch.object(remote_jobs.discovery, "search", return_value=self.leads()), \
+                mock.patch.object(remote_jobs, "_read", return_value=posting):
+            out = remote_jobs.discover(self.ctx(), self.profile, [])
+        self.assertEqual(out["found"], [])
+        self.assertFalse(Opportunity.objects.filter(kind="JOB").exists())
+
+    def test_jobs_and_placements_do_not_mix_and_job_email_is_not_about_siwes(self):
+        from apps.opportunities import matching, remote_jobs
+        from apps.opportunities.models import Opportunity
+        posting = remote_jobs.JobPosting(is_job_posting=True, company="Acme", role="Backend Engineer", remote=True, open_to_nigeria="yes", requirements="Python")
+        with override_settings(SEARCH_PROVIDER="tavily", SEARCH_API_KEY="x"), mock.patch.object(remote_jobs.discovery, "search", return_value=self.leads()[:1]), \
+                mock.patch.object(remote_jobs, "_read", return_value=posting):
+            remote_jobs.discover(self.ctx(), self.profile, [])
+        job = Opportunity.objects.get(kind="JOB")
+        match = matching.evaluate(matching.StudentSnapshot.of(self.profile), job)
+        self.assertTrue(match.eligible)
+        self.assertGreater(match.score, 50)
+        facts = documents.build_facts(self.profile)
+        email = documents.template_email(facts, job)
+        self.assertIn("Backend Engineer role at Acme", email)
+        self.assertNotIn("SIWES", email)
+        self.assertEqual(documents.subject_for(facts, job), "Application for Backend Engineer: " + facts["full_name"])
+        self.profile.preference.placement_type = "SIWES"
+        self.profile.preference.save()
+        self.assertFalse(matching.evaluate(matching.StudentSnapshot.of(self.profile), job).eligible)

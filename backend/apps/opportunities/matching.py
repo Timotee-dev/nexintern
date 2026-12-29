@@ -48,7 +48,7 @@ class StudentSnapshot:
         return cls(
             course=profile.course_of_study.strip(), skill_ids=set(skills), skill_names=skills,
             states=[s.lower() for s in (states if states else preference.preferred_states)], residence=profile.state_of_residence.lower(),
-            remote_ok=preference.remote_ok, placement_type=preference.placement_type,
+            remote_ok=preference.remote_ok or preference.placement_type == PlacementType.JOB, placement_type=preference.placement_type,
             duration_months=preference.duration_months, start_date=preference.expected_start_date,
             interests=tokens(interest_text), anywhere=anywhere,
         )
@@ -116,6 +116,8 @@ def _location(student, opportunity):
 
 
 def _duration(student, opportunity):
+    if student.placement_type == PlacementType.JOB:
+        return 0.5, "Not relevant to a job"
     low, high, want = opportunity.duration_months_min, opportunity.duration_months_max, student.duration_months
     if want is None or (low is None and high is None):
         return 0.5, "Duration not stated"
@@ -126,6 +128,8 @@ def _duration(student, opportunity):
 
 
 def _start(student, opportunity):
+    if student.placement_type == PlacementType.JOB:
+        return 0.5, "Not relevant to a job"
     if not opportunity.start_date or not student.start_date:
         return 0.5, "Start date not stated"
     gap = abs((opportunity.start_date - student.start_date).days)
@@ -137,6 +141,8 @@ def _start(student, opportunity):
 def _evidence(student, opportunity):
     level, wants_siwes = opportunity.evidence_level, student.placement_type == PlacementType.SIWES
     label = opportunity.get_evidence_level_display()
+    if level == E.CONFIRMED_JOB:
+        return (1.0 if student.placement_type == PlacementType.JOB else 0.3), label
     if level == E.CONFIRMED_SIWES:
         return (1.0 if wants_siwes else 0.7), label
     if level == E.CONFIRMED_INTERNSHIP:
@@ -164,6 +170,10 @@ def evaluate(student: StudentSnapshot, opportunity: Opportunity) -> Match:
         match.blockers.append("No longer open")
     if opportunity.deadline and opportunity.deadline < timezone.localdate():
         match.blockers.append("The deadline has passed")
+    if opportunity.kind == Opportunity.Kind.JOB and student.placement_type != PlacementType.JOB:
+        match.blockers.append("A job; you are looking for a placement")
+    if student.placement_type == PlacementType.JOB and opportunity.kind != Opportunity.Kind.JOB:
+        match.blockers.append("A placement; you are looking for a remote job")
     if opportunity.kind == Opportunity.Kind.GRADUATE_INTERNSHIP and student.placement_type != PlacementType.GRADUATE:
         match.blockers.append("For graduates only")
 

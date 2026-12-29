@@ -68,6 +68,9 @@ def _check_profile(ctx):
     preference = profile.preference
     asked = discovery.parse_request(ctx, str(ctx.input.get("request_text", "")))
     focus = bool(asked["states"])  # the student named a state in their own words: that state first, in depth
+    if preference.placement_type == "JOB":
+        return {"states": [], "roles": asked["roles"], "focus": False, "industries": [], "nationwide": False, "placement_type": "JOB",
+                "request": str(ctx.input.get("request_text", ""))[:2000]}
     nationwide = False if focus else ctx.input.get("nationwide", settings.PLACEMENT_NATIONWIDE)
     return {"states": asked["states"] or preference.preferred_states, "roles": asked["roles"], "focus": focus,
             "industries": preference.preferred_industries, "nationwide": bool(nationwide),
@@ -77,6 +80,9 @@ def _check_profile(ctx):
 def _discover(ctx):
     """Go out and look: web search for organisations in the student's states and field."""
     profile = _profile_of(ctx)
+    if ctx.outputs["check_profile"].get("placement_type") == "JOB":
+        from apps.opportunities import remote_jobs
+        return remote_jobs.discover(ctx, profile, ctx.outputs["check_profile"].get("roles", []))
     return discovery.discover(ctx, ctx.outputs["check_profile"], profile.course_of_study)
 
 
@@ -91,7 +97,8 @@ def _select_companies(ctx):
     found = (ctx.outputs.get("discover") or {}).get("company_ids", [])  # discovery is optional: absent if it failed
     profile = _profile_of(ctx)
     already = set(profile.applications.exclude(status=S.DISCOVERED).values_list("opportunity__company_id", flat=True))  # never write to the same place twice
-    known = (Company.objects.filter(where, deleted_at__isnull=True).exclude(verification_status="REJECTED").exclude(pk__in=already)
+    is_job = wanted.get("placement_type") == "JOB"
+    known = [] if is_job else (Company.objects.filter(where, deleted_at__isnull=True).exclude(verification_status="REJECTED").exclude(pk__in=already)
              .distinct().order_by("created_at")[:60])
     found = [i for i in found if i not in {str(a) for a in already}]
     ids = list(dict.fromkeys([*found, *(str(c.pk) for c in known)]))  # newly found first, so they get read first
@@ -99,6 +106,9 @@ def _select_companies(ctx):
 
 
 def _research(ctx):
+    if ctx.outputs["check_profile"].get("placement_type") == "JOB":  # job postings were read at discovery; there is no site to research
+        ids = ctx.outputs["select_companies"]["company_ids"]
+        return {"researched": [], "skipped": [], "opportunities_available": Opportunity.objects.filter(company_id__in=ids, kind=Opportunity.Kind.JOB, status="OPEN").count()}
     stale_before = timezone.now() - timedelta(days=settings.RESEARCH_FRESH_DAYS)
     researched, skipped, opportunities, budget = [], [], 0, settings.PLACEMENT_MAX_RESEARCH
     check_budget = settings.EMAIL_CHECK_PER_RUN if settings.EMAIL_CHECK_ENABLED else 0
@@ -162,7 +172,7 @@ def _match(ctx):
             break
         if match.opportunity.pk in in_progress or match.score < settings.PLACEMENT_MIN_SCORE:
             continue
-        if not (match.opportunity.application_email or match.opportunity.application_phone) and match.opportunity.application_method != Opportunity.Method.PLATFORM:
+        if not (match.opportunity.application_email or match.opportunity.application_phone or match.opportunity.application_url) and match.opportunity.application_method != Opportunity.Method.PLATFORM:
             continue  # nowhere to send it yet
         application, _ = Application.objects.get_or_create(student=profile, opportunity=match.opportunity)
         application.match_score, application.match_explanation = match.score, match.explanation()
@@ -326,6 +336,7 @@ def _send(ctx):
     if payload["channel"] == ApplicationSubmission.Channel.MANUAL:
         phone_only = payload["method"] == Opportunity.Method.PHONE
         application.next_action = (f"Contact {payload['destination']} by WhatsApp or phone with this message, then confirm it here." if phone_only
+                                   else f"Open {payload['destination']}, apply with this message and your CV, then confirm it here." if str(payload["destination"]).startswith("http")
                                    else f"Send this application yourself to {payload['destination']}, then confirm it here.")
         application.save(update_fields=["next_action", "updated_at"])
         return {"submitted": False, "manual": True, "destination": payload["destination"]}

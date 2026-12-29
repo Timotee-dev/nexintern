@@ -144,7 +144,7 @@ class ApplicationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
             script = documents.latest(application, ApplicationDocument.Kind.CALL_SCRIPT)
             rows.append({
                 "id": str(application.pk), "company": opportunity.company.name, "title": opportunity.title, "status": application.status,
-                "next_action": application.next_action, "to_email": opportunity.application_email, "to_phone": opportunity.application_phone,
+                "next_action": application.next_action, "to_email": opportunity.application_email, "to_phone": opportunity.application_phone, "apply_url": opportunity.application_url if opportunity.kind == "JOB" else "", "is_job": opportunity.kind == "JOB",
                 "email_check": contact.check_status if contact else ("" if not opportunity.application_email else "UNCHECKED"),
                 "channel": "PHONE" if (opportunity.application_method == "PHONE" and not opportunity.application_email) else "EMAIL",
                 "subject": subject, "body": body, "call_script": script.content if script else "",

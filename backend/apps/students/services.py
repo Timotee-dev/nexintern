@@ -56,6 +56,8 @@ def missing_for_placement(profile) -> list[str]:
         "preference.preferred_states": preference and preference.preferred_states,
         "skills": profile.skills.filter(confirmed=True).exists(),
     }
+    if preference and preference.placement_type == "JOB":  # a remote job needs no placement dates, state or university
+        checks = {k: v for k, v in checks.items() if k in ("course_of_study", "skills")}
     return [name for name, present in checks.items() if not present]
 
 

@@ -9,6 +9,7 @@ class Opportunity(BaseModel):
         SIWES = "SIWES"
         INTERNSHIP = "INTERNSHIP"
         GRADUATE_INTERNSHIP = "GRADUATE_INTERNSHIP"
+        JOB = "JOB", "Remote job"
         SPECULATIVE = "SPECULATIVE", "Speculative application (no advertised vacancy)"
 
     class Evidence(models.TextChoices):
@@ -16,6 +17,7 @@ class Opportunity(BaseModel):
 
         CONFIRMED_SIWES = "CONFIRMED_SIWES", "Confirmed SIWES opportunity"
         CONFIRMED_INTERNSHIP = "CONFIRMED_INTERNSHIP", "Confirmed general internship"
+        CONFIRMED_JOB = "CONFIRMED_JOB", "Advertised job posting"
         SPECULATIVE_INVITED = "SPECULATIVE_INVITED", "Company publicly invites speculative applications"
         UNCONFIRMED = "UNCONFIRMED", "Potentially suitable; no confirmed availability"
         UNVERIFIED = "UNVERIFIED", "Unverified information"
