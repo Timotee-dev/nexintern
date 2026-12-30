@@ -179,6 +179,8 @@ def _match(ctx):
             break
         if match.opportunity.pk in in_progress or match.score < settings.PLACEMENT_MIN_SCORE:
             continue
+        if (match.opportunity.kind == Opportunity.Kind.JOB) != (wanted.get("placement_type") == "JOB"):
+            continue  # a job search prepares jobs; a placement search prepares placements
         if not (match.opportunity.application_email or match.opportunity.application_phone or match.opportunity.application_url) and match.opportunity.application_method != Opportunity.Method.PLATFORM:
             continue  # nowhere to send it yet
         application, _ = Application.objects.get_or_create(student=profile, opportunity=match.opportunity)

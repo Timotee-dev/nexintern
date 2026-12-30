@@ -160,6 +160,10 @@ class OpportunityViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
         for param, lookup in (("kind", "kind"), ("evidence_level", "evidence_level"), ("work_mode", "work_mode")):
             if params.get(param):
                 qs = qs.filter(**{lookup: params[param].upper()})
+        if params.get("scope") == "jobs":
+            qs = qs.filter(kind=Opportunity.Kind.JOB)
+        elif params.get("scope") == "placements":
+            qs = qs.exclude(kind=Opportunity.Kind.JOB)
         if params.get("siwes", "").lower() in ("1", "true", "yes"):
             qs = qs.filter(evidence_level=Opportunity.Evidence.CONFIRMED_SIWES)
         if params.get("industry"):

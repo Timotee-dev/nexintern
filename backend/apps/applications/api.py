@@ -118,6 +118,11 @@ class ApplicationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
         qs = Application.objects.filter(student__user=self.request.user).select_related("opportunity__company")
         if self.request.query_params.get("status"):
             qs = qs.filter(status=self.request.query_params["status"].upper())
+        scope = self.request.query_params.get("scope", "")
+        if scope == "jobs":
+            qs = qs.filter(opportunity__kind="JOB")
+        elif scope == "placements":
+            qs = qs.exclude(opportunity__kind="JOB")
         return qs
 
     @action(detail=False, methods=["get"])
@@ -276,7 +281,10 @@ class MatchesView(APIView):
         except ValueError:
             limit = 20
         results = []
-        for match in matching.rank(profile, include_ineligible=include)[:limit]:
+        scope = request.query_params.get("scope", "")
+        ranked = [m for m in matching.rank(profile, include_ineligible=include)
+                  if scope not in ("jobs", "placements") or (m.opportunity.kind == "JOB") == (scope == "jobs")]
+        for match in ranked[:limit]:
             o = match.opportunity
             results.append({"opportunity": str(o.pk), "title": o.title, "company": o.company.name, "kind": o.kind,
                             "evidence": o.get_evidence_level_display(), **match.explanation()})

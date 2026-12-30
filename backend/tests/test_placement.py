@@ -463,9 +463,10 @@ class RemoteJobTests(PlacementBase):
         self.assertIn("Backend Engineer role at Acme", email)
         self.assertNotIn("SIWES", email)
         self.assertEqual(documents.subject_for(facts, job), "Application for Backend Engineer: " + facts["full_name"])
-        self.profile.preference.placement_type = "SIWES"
+        self.profile.preference.placement_type = "SIWES"  # a student can look for both: the job still scores as a job
         self.profile.preference.save()
-        self.assertFalse(matching.evaluate(matching.StudentSnapshot.of(self.profile), job).eligible)
+        self.assertTrue(matching.evaluate(matching.StudentSnapshot.of(self.profile), job).eligible)
+        self.assertIn("Backend Engineer role at Acme", documents.template_email(documents.build_facts(self.profile), job))
 
 
 class AssistantModeTests(PlacementBase):
@@ -483,3 +484,19 @@ class AssistantModeTests(PlacementBase):
             out = workflows._check_profile(ctx)
         self.assertEqual(out["placement_type"], "SIWES")
         self.assertTrue(out["states"])
+
+
+class JobScopeTests(RemoteJobTests):
+    def test_scope_separates_jobs_from_placements(self):
+        from apps.opportunities import remote_jobs
+        posting = remote_jobs.JobPosting(is_job_posting=True, company="Acme", role="Backend Engineer", remote=True, open_to_nigeria="yes", requirements="Python")
+        with override_settings(SEARCH_PROVIDER="tavily", SEARCH_API_KEY="x"), mock.patch.object(remote_jobs.discovery, "search", return_value=self.leads()[:1]), \
+                mock.patch.object(remote_jobs, "_read", return_value=posting):
+            remote_jobs.discover(self.ctx(), self.profile, [])
+        jobs = self.api.get("/api/v1/opportunities/?scope=jobs").json()
+        places = self.api.get("/api/v1/opportunities/?scope=placements").json()
+        titles = lambda r: [o["title"] for o in (r["results"] if isinstance(r, dict) else r)]
+        self.assertEqual(titles(jobs), ["Backend Engineer"])
+        self.assertNotIn("Backend Engineer", titles(places))
+        self.assertTrue(all(m["kind"] == "JOB" for m in self.api.get("/api/v1/matches/?all=true&scope=jobs").json()["results"]))
+        self.assertTrue(all(m["kind"] != "JOB" for m in self.api.get("/api/v1/matches/?all=true&scope=placements").json()["results"]))

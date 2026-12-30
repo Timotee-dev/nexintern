@@ -6,7 +6,7 @@ import * as staff from "./staff.js";
 const HOME = { STUDENT: "/app", EMPLOYER: "/employer", UNIVERSITY_ADMIN: "/school", PLATFORM_ADMIN: "/console", SUPERADMIN: "/console" };
 const NAV = {
   STUDENT: [["/app", "Overview", "home"], ["/app/assistant", "Placement assistant", "spark"], ["/app/matches", "Matches", "target"], ["/app/opportunities", "Opportunities", "briefcase"],
-    ["/app/emails", "Emails", "send"], ["/app/applications", "Applications", "send", "approvals"], ["/app/documents", "Documents", "file"], ["/app/profile", "Profile", "user"], ["/app/siwes", "SIWES workspace", "book"],
+    ["/app/emails", "Emails", "send"], ["/app/applications", "Applications", "send", "approvals"], ["/app/jobs", "Jobs", "briefcase"], ["/app/documents", "Documents", "file"], ["/app/profile", "Profile", "user"], ["/app/siwes", "SIWES workspace", "book"],
     ["/app/notifications", "Notifications", "bell", "unread"], ["/app/settings", "Settings", "gear"]],
   EMPLOYER: [["/employer", "Organisation", "building"], ["/employer/postings", "Postings", "briefcase"], ["/employer/applicants", "Applicants", "users"],
     ["/employer/notifications", "Notifications", "bell", "unread"], ["/employer/settings", "Settings", "gear"]],
@@ -19,7 +19,7 @@ NAV.SUPERADMIN = NAV.PLATFORM_ADMIN;
 // path pattern -> [roles, view]. ":id" segments become arguments.
 const ROUTES = [
   ["/app", "STUDENT", student.overview], ["/app/assistant", "STUDENT", student.assistant], ["/app/matches", "STUDENT", student.matches],
-  ["/app/opportunities", "STUDENT", student.opportunities], ["/app/emails", "STUDENT", student.emails], ["/app/applications", "STUDENT", student.applications],
+  ["/app/opportunities", "STUDENT", student.opportunities], ["/app/emails", "STUDENT", student.emails], ["/app/applications", "STUDENT", student.applications], ["/app/jobs", "STUDENT", student.jobs],
   ["/app/applications/:id", "STUDENT", student.application], ["/app/documents", "STUDENT", student.documents], ["/app/profile", "STUDENT", student.profile],
   ["/app/siwes", "STUDENT", student.siwes], ["/app/notifications", "*", student.notifications], ["/app/settings", "*", student.settings],
   ["/employer", "EMPLOYER", employer.organisation], ["/employer/postings", "EMPLOYER", employer.postings], ["/employer/applicants", "EMPLOYER", employer.applicants],

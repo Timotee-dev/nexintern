@@ -69,6 +69,14 @@ def _is_job(facts) -> bool:
     return facts["placement_type"] == PlacementType.JOB
 
 
+def for_opportunity(facts: dict, opportunity) -> dict:
+    """A student can look for placements and jobs at once: what each message says follows the opportunity, not the saved preference."""
+    is_job = opportunity.kind == "JOB"
+    if is_job == _is_job(facts):
+        return facts
+    return {**facts, "placement_type": PlacementType.JOB if is_job else PlacementType.SIWES}
+
+
 def _placement(facts):
     if _is_job(facts):
         return "remote software role" if "computer" in facts["course"].lower() or "software" in facts["course"].lower() else "remote role"
@@ -162,6 +170,7 @@ def attachments_sentence(attachment_kinds) -> str:
 
 
 def subject_for(facts, opportunity) -> str:
+    facts = for_opportunity(facts, opportunity)
     if _is_job(facts):
         return f"Application for {opportunity.title}: {facts['full_name']}"
     kind = "SIWES placement" if facts["placement_type"] == PlacementType.SIWES else "Internship"
@@ -170,12 +179,14 @@ def subject_for(facts, opportunity) -> str:
 
 
 def template_email(facts, opportunity, attachment_kinds=()) -> str:
+    facts = for_opportunity(facts, opportunity)
     parts = ["Dear Hiring Team,", *_body_paragraphs(facts, opportunity)]
     closing = " ".join(p for p in [attachments_sentence(attachment_kinds), "Thank you for your time."] if p)
     return "\n\n".join([*parts, closing, "Yours faithfully,\n" + _signature(facts)])
 
 
 def template_cover_letter(facts, opportunity) -> str:
+    facts = for_opportunity(facts, opportunity)
     header = "\n".join(p for p in [facts["full_name"], facts["department"], facts["institution"], facts["phone"], facts["email"]] if p)
     addressee = "\n".join(["The Human Resources Manager,", opportunity.company.name + ","] + ([opportunity.company.headquarters + "."] if opportunity.company.headquarters else []))
     title = f"APPLICATION FOR {opportunity.title.upper()}" if _is_job(facts) else f"APPLICATION FOR {_placement(facts).upper()}"
@@ -186,6 +197,7 @@ def template_cover_letter(facts, opportunity) -> str:
 
 
 def template_phone_message(facts, opportunity) -> str:
+    facts = for_opportunity(facts, opportunity)
     """A short WhatsApp / SMS message (and talking points for a call) for an organisation that only has a phone number."""
     skills = skills_sentence({**facts, "skills": facts["skills"][:4]}) if facts["skills"] else ""
     about = f"I am a {_level(facts['level'])} {facts['department'] or facts['course'] or ''} student at {facts['institution']}".replace("  ", " ").strip()
@@ -223,6 +235,7 @@ def unsupported_skills(text: str, facts: dict) -> list[str]:
 
 def write_email(facts, opportunity, attachment_kinds=(), *, user=None, task=None):
     """Returns (text, ai_generation or None). Falls back to the template whenever AI is off, over budget or unsafe."""
+    facts = for_opportunity(facts, opportunity)
     template = template_email(facts, opportunity, attachment_kinds)
     if not llm.configured():
         return template, None

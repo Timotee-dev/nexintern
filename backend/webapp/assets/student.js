@@ -11,7 +11,6 @@ const STEPS = {
   send: "Sending", extract_text: "Reading your CV", suggest_skills: "Looking for skills in your CV",
 };
 const WORKFLOWS = { "placement.find": "Placement search", "applications.submit": "Application", "documents.extract_cv": "CV reading" };
-let assistantMode = "";
 const ACTIVE = ["QUEUED", "INITIALIZING", "RUNNING", "RETRYING"];
 
 // Refresh a page on a timer only while it is on screen.
@@ -79,28 +78,16 @@ export function assistant() {
   let live = false;
   const node = page("Placement assistant", async (reload) => {
     const [profile, tasks, batch, auto] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), api("/approvals/batch-summary/"), api("/agents/auto-search/")]);
-    const shown = tasks.results.filter((t) => t.workflow !== "applications.submit");
+    const shown = tasks.results.filter((t) => t.workflow !== "applications.submit" && t.input?.mode !== "JOB");
     live = shown.some((t) => ACTIVE.includes(t.status));
-    if (!assistantMode) assistantMode = profile.preference?.placement_type === "JOB" ? "JOB" : "SIWES";
-    const isJob = assistantMode === "JOB";
-    const missing = isJob ? profile.missing.filter((m) => ["course_of_study", "skills"].includes(m)) : profile.missing;
-    const blocked = missing.length > 0;
-    const pick = (value, label, note) => h("button", { type: "button", class: `choice${assistantMode === value ? " on" : ""}`, "aria-pressed": String(assistantMode === value),
-      onclick: () => { assistantMode = value; reload(); } }, h("b", {}, label), h("small", {}, note));
-    const chooser = h("div", { class: "sheet" }, h("h2", {}, "What should I look for?"),
-      h("div", { class: "choices" }, pick("SIWES", "SIWES / IT placement", "Organisations in Nigeria that can take you for industrial training"),
-        pick("JOB", "Job", "Advertised remote jobs you can do from Nigeria")));
-    const start = form(isJob ? [
-      { name: "request_text", label: "What job do you want?", type: "textarea", rows: 3,
-        placeholder: "Remote junior Django or Python backend developer. Open to part-time or full-time.",
-        hint: "Name the roles you want. Leave it empty and the assistant picks roles that fit your skills. It only keeps remote jobs that are open to Nigeria." },
-      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 15, min: 1, max: 30, hint: "Each job gets a message written for it. Most remote jobs use an application form, so you apply through the job's own page with the message and CV we prepare. Nothing is sent without your approval." },
-    ] : [
+    const start = form([
       { name: "request_text", label: "What placement do you need?", type: "textarea", rows: 3,
         placeholder: "I need a six-month SIWES placement in Lagos or Ondo. I'm interested in software engineering.",
         hint: "Name a state and the assistant searches it town by town, big and small organisations alike, and widens to the rest of Nigeria only if that state comes up short. Leave it empty to search all of Nigeria." },
       { name: "max_applications", label: "How many applications to prepare", type: "number", value: 25, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
-    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: assistantMode } }); toast("Search started. You can leave this page."); reload(); }, isJob ? "Search for jobs" : "Start the search");
+    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: "SIWES" } }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
+    const missing = profile.missing;
+    const blocked = missing.length > 0;
     const standing = auto.available ? h("div", { class: "sheet" },
       h("h2", {}, "Keep searching for me"),
       h("p", {}, `While this is on, NEXINTERN looks for new organisations by itself every ${auto.every_hours} hours and writes the emails for you to approve. Nothing is ever sent without your approval. ${auto.runs ? `It has started ${auto.runs} searches so far.` : ""}`),
@@ -118,7 +105,6 @@ export function assistant() {
           reload();
         } }, `Approve and send ${batch.can_approve_now}`) : h("p", { class: "muted" }, `Today's limit of ${batch.daily_limit} emails is used. The rest can be approved tomorrow.`),
       ) : null,
-      chooser,
       blocked ? h("div", { class: "notice" }, "Finish your profile first: ", missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : h("div", { class: "sheet" }, start),
       h("p", { class: "muted" }, "Searches run on NEXINTERN's servers. Closing the app, logging out or losing signal does not stop them."),
       shown.length ? shown.map((t) => taskCard(t, reload)) : empty("Nothing has run yet", "Your searches and their progress will appear here."),
@@ -134,7 +120,7 @@ function factorRows(explanation) {
 
 export function matches() {
   return page("Matches", async () => {
-    const data = await api("/matches/?all=true&limit=50");
+    const data = await api("/matches/?all=true&limit=50&scope=placements");
     if (!data.results.length) return empty("No opportunities to rank yet", "Matches appear as employers post openings and companies are added.");
     const eligible = data.results.filter((m) => m.eligible), blocked = data.results.filter((m) => !m.eligible);
     return [
@@ -151,7 +137,7 @@ export function opportunities() {
   const filters = { search: "", state: "", siwes: "" };
   const node = page("Opportunities", async (reload) => {
     const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
-    const rows = await list(`/opportunities/?${query}`);
+    const rows = await list(`/opportunities/?scope=placements&${query}`);
     const control = (name, element) => { element.value = filters[name]; element.addEventListener("change", () => { filters[name] = element.value; reload(); }); return element; };
     return [
       h("div", { class: "sheet row" },
@@ -178,7 +164,7 @@ export function opportunities() {
 
 export function applications() {
   return page("Applications", async () => {
-    const board = await api("/applications/pipeline/");
+    const board = await api("/applications/pipeline/?scope=placements");
     if (!board.total) return empty("No applications yet", "Start a placement search and they will appear here as they are prepared.", link("/app/assistant", "Start a placement search", { class: "btn primary" }));
     const titles = { preparing: "Being prepared", needs_you: "Needs you", sent: "Sent", interview: "Interview", accepted: "Offer", closed: "Closed" };
     return h("div", { class: "board" }, board.columns.map((c) => h("section", {}, h("h3", {}, titles[c.column], h("span", {}, c.applications.length)),
@@ -187,9 +173,10 @@ export function applications() {
 }
 
 export function emails() {
+  const scope = "placements";
   let live = false;
   const node = page("Emails", async (reload) => {
-    const data = await api("/applications/drafts/");
+    const data = await api(`/applications/drafts/?scope=${scope}`);
     live = data.results.some((d) => ["MATCHED", "SUBMITTING"].includes(d.status));
     if (!data.count) return empty("No emails written yet", "Start a placement search. NEXINTERN writes a separate email for every organisation it finds, and they appear here.", link("/app/assistant", "Start a placement search", { class: "btn primary" }));
     const copy = (text) => act("Copy", async () => { await navigator.clipboard.writeText(text); toast("Copied."); }, { class: "quiet" });
@@ -336,7 +323,7 @@ export function profile() {
       { name: "academic_level", label: "Level", value: me.academic_level, placeholder: "300, ND2, HND1…" },
       { name: "matric_number", label: "Matric number", value: me.matric_number },
       { name: "state_of_residence", label: "State of residence", type: "select", options: ["", ...STATES], value: me.state_of_residence },
-      { name: "placement_type", label: "Placement type", type: "select", options: [["SIWES", "SIWES / industrial training"], ["INTERNSHIP", "General internship"], ["GRADUATE", "Graduate internship"], ["JOB", "Remote job"]], value: pref.placement_type },
+      { name: "placement_type", label: "Placement type", type: "select", options: [["SIWES", "SIWES / industrial training"], ["INTERNSHIP", "General internship"], ["GRADUATE", "Graduate internship"]], value: pref.placement_type },
       { name: "duration_months", label: "Duration (months), for placements", type: "number", value: pref.duration_months, min: 1, max: 24 },
       { name: "expected_start_date", label: "Start date, for placements", type: "date", value: pref.expected_start_date || "" },
       { name: "preferred_industries", label: "Industries you want", value: pref.preferred_industries.join(", "), hint: "Separate with commas" },
@@ -448,4 +435,44 @@ export function settings() {
         h("div", { class: "row" }, act("Download my data", () => download("/auth/me/export/", "nexintern-my-data.json")), h("button", { class: "danger", type: "button", onclick: remove }, "Delete my account"))),
     ];
   });
+}
+
+
+export function jobs() {
+  let live = false;
+  const node = page("Jobs", async (reload) => {
+    const [profile, tasks, openings, board, matches] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), list("/opportunities/?scope=jobs"),
+      api("/applications/pipeline/?scope=jobs"), api("/matches/?scope=jobs&limit=100")]);
+    const running = tasks.results.filter((t) => t.workflow === "placement.find" && t.input?.mode === "JOB");
+    live = running.some((t) => ACTIVE.includes(t.status));
+    const missing = profile.missing.filter((m) => ["course_of_study", "skills"].includes(m));
+    const score = new Map(matches.results.map((m) => [m.opportunity, m.score]));
+    const applications = board.columns.flatMap((c) => c.applications);
+    const applied = new Set(applications.map((a) => a.opportunity));
+    const start = form([
+      { name: "request_text", label: "What job do you want?", type: "textarea", rows: 3, placeholder: "Remote junior Django or Python backend developer, part-time or full-time.",
+        hint: "Name the roles you want. Leave it empty and the assistant picks roles that fit your skills. It only keeps remote jobs that are open to Nigeria." },
+      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 15, min: 1, max: 30,
+        hint: "Each job gets a message written for it. Most remote jobs use an application form, so you apply on the job's own page with the message and CV we prepare. Nothing is sent without your approval." },
+    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: "JOB" } }); toast("Job search started. You can leave this page."); reload(); }, "Search for jobs");
+    const opening = (o) => h("div", { class: "sheet" },
+      h("div", { class: "spread" }, h("h3", {}, o.title), score.has(o.id) ? h("div", { class: "score", title: "Out of 100" }, score.get(o.id)) : null),
+      h("p", {}, o.company_name, " · Remote"), o.description ? h("p", {}, o.description) : null,
+      o.skills.length ? h("p", { class: "muted" }, `Skills: ${o.skills.map((s) => s.name).join(", ")}`) : null,
+      h("div", { class: "row" }, o.application_url ? h("a", { class: "btn primary", href: o.application_url, target: "_blank", rel: "noopener noreferrer" }, "Open the job posting") : null,
+        o.application_email ? h("a", { class: "btn", href: `mailto:${o.application_email}` }, o.application_email) : null, applied.has(o.id) ? tag("Application prepared", "good") : null));
+    const titles = { preparing: "Being prepared", needs_you: "Needs you", sent: "Sent", interview: "Interview", accepted: "Offer", closed: "Closed" };
+    return [
+      h("div", { class: "sheet" }, h("h2", {}, "Find remote jobs"),
+        missing.length ? h("div", { class: "notice" }, "Finish your profile first: ", missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : start),
+      running.length ? running.slice(0, 3).map((t) => taskCard(t, reload)) : null,
+      applications.length ? h("div", { class: "sheet" }, h("h2", {}, "Your job applications"),
+        board.columns.filter((c) => c.applications.length).map((c) => h("div", {}, h("h3", {}, titles[c.column], " ", h("small", {}, c.applications.length)),
+          c.applications.map((a) => link(`/app/applications/${a.id}`, [h("b", {}, a.opportunity_title || a.company), " at ", a.company, " ", h("small", {}, words(a.status)), a.next_action ? h("small", {}, h("br"), a.next_action) : null], { class: "card" }))))) : null,
+      h("h2", {}, "Jobs found"),
+      openings.length ? openings.map(opening) : empty("No jobs yet", "Start a job search above. Jobs sit here, apart from your placements."),
+    ];
+  }, "Remote jobs, kept apart from your SIWES and internship search.");
+  node.then((n) => poll(n, 4000, () => live));
+  return node;
 }
