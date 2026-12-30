@@ -308,3 +308,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g
   .letter { padding: 1rem; }
   .letter header div { grid-template-columns: 4.2rem minmax(0, 1fr); }
 }
+
+/* assistant: choose what to search for */
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.choice { text-align: left; background: var(--sheet); border: 2px solid var(--line); border-radius: var(--radius); padding: .85rem 1rem; cursor: pointer; font: inherit; color: inherit; min-height: 44px; display: flex; flex-direction: column; gap: .25rem; }
+.choice small { color: var(--muted, #5d6b7e); }
+.choice.on { border-color: var(--accent, #0b6e4f); background: color-mix(in srgb, var(--accent, #0b6e4f) 9%, var(--sheet)); }
+.choice:focus-visible { outline: 3px solid var(--accent, #0b6e4f); outline-offset: 2px; }
+@media (max-width: 560px) { .choices { grid-template-columns: 1fr; } }

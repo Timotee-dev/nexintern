@@ -62,6 +62,13 @@ def _profile_of(ctx) -> StudentProfile:
 # === placement.find ===========================================================
 def _check_profile(ctx):
     profile = _profile_of(ctx)
+    mode = str(ctx.input.get("mode", "")).upper()
+    preference = getattr(profile, "preference", None)
+    if preference and mode in ("SIWES", "JOB"):  # the choice made on the assistant page: it decides what is searched, and everything after it (matching, emails, CV)
+        wanted = "JOB" if mode == "JOB" else ("SIWES" if preference.placement_type == "JOB" else preference.placement_type)
+        if preference.placement_type != wanted:
+            preference.placement_type = wanted
+            preference.save(update_fields=["placement_type", "updated_at"])
     missing = missing_for_placement(profile)
     if missing:
         raise PermanentError("Complete your profile first. Still needed: " + ", ".join(missing))

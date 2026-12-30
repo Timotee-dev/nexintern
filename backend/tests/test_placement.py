@@ -466,3 +466,20 @@ class RemoteJobTests(PlacementBase):
         self.profile.preference.placement_type = "SIWES"
         self.profile.preference.save()
         self.assertFalse(matching.evaluate(matching.StudentSnapshot.of(self.profile), job).eligible)
+
+
+class AssistantModeTests(PlacementBase):
+    def test_mode_on_the_task_sets_what_is_searched(self):
+        from apps.applications import workflows
+        profile = self.user.student_profile
+        ctx = mock.Mock(input={"mode": "JOB", "request_text": ""}, task=mock.Mock(user=self.user))
+        ctx.task.user.student_profile = profile
+        with mock.patch.object(workflows, "_profile_of", return_value=profile), mock.patch.object(workflows.discovery, "parse_request", return_value={"states": [], "roles": []}):
+            out = workflows._check_profile(ctx)
+            self.assertEqual(out["placement_type"], "JOB")
+            profile.preference.refresh_from_db()
+            self.assertEqual(profile.preference.placement_type, "JOB")
+            ctx.input = {"mode": "SIWES"}
+            out = workflows._check_profile(ctx)
+        self.assertEqual(out["placement_type"], "SIWES")
+        self.assertTrue(out["states"])

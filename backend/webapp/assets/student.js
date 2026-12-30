@@ -11,6 +11,7 @@ const STEPS = {
   send: "Sending", extract_text: "Reading your CV", suggest_skills: "Looking for skills in your CV",
 };
 const WORKFLOWS = { "placement.find": "Placement search", "applications.submit": "Application", "documents.extract_cv": "CV reading" };
+let assistantMode = "";
 const ACTIVE = ["QUEUED", "INITIALIZING", "RUNNING", "RETRYING"];
 
 // Refresh a page on a timer only while it is on screen.
@@ -80,13 +81,26 @@ export function assistant() {
     const [profile, tasks, batch, auto] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), api("/approvals/batch-summary/"), api("/agents/auto-search/")]);
     const shown = tasks.results.filter((t) => t.workflow !== "applications.submit");
     live = shown.some((t) => ACTIVE.includes(t.status));
-    const blocked = profile.missing.length > 0;
-    const start = form([
+    if (!assistantMode) assistantMode = profile.preference?.placement_type === "JOB" ? "JOB" : "SIWES";
+    const isJob = assistantMode === "JOB";
+    const missing = isJob ? profile.missing.filter((m) => ["course_of_study", "skills"].includes(m)) : profile.missing;
+    const blocked = missing.length > 0;
+    const pick = (value, label, note) => h("button", { type: "button", class: `choice${assistantMode === value ? " on" : ""}`, "aria-pressed": String(assistantMode === value),
+      onclick: () => { assistantMode = value; reload(); } }, h("b", {}, label), h("small", {}, note));
+    const chooser = h("div", { class: "sheet" }, h("h2", {}, "What should I look for?"),
+      h("div", { class: "choices" }, pick("SIWES", "SIWES / IT placement", "Organisations in Nigeria that can take you for industrial training"),
+        pick("JOB", "Job", "Advertised remote jobs you can do from Nigeria")));
+    const start = form(isJob ? [
+      { name: "request_text", label: "What job do you want?", type: "textarea", rows: 3,
+        placeholder: "Remote junior Django or Python backend developer. Open to part-time or full-time.",
+        hint: "Name the roles you want. Leave it empty and the assistant picks roles that fit your skills. It only keeps remote jobs that are open to Nigeria." },
+      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 15, min: 1, max: 30, hint: "Each job gets a message written for it. Most remote jobs use an application form, so you apply through the job's own page with the message and CV we prepare. Nothing is sent without your approval." },
+    ] : [
       { name: "request_text", label: "What placement do you need?", type: "textarea", rows: 3,
         placeholder: "I need a six-month SIWES placement in Lagos or Ondo. I'm interested in software engineering.",
         hint: "Name a state and the assistant searches it town by town, big and small organisations alike, and widens to the rest of Nigeria only if that state comes up short. Leave it empty to search all of Nigeria." },
       { name: "max_applications", label: "How many applications to prepare", type: "number", value: 25, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
-    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: v }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
+    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: assistantMode } }); toast("Search started. You can leave this page."); reload(); }, isJob ? "Search for jobs" : "Start the search");
     const standing = auto.available ? h("div", { class: "sheet" },
       h("h2", {}, "Keep searching for me"),
       h("p", {}, `While this is on, NEXINTERN looks for new organisations by itself every ${auto.every_hours} hours and writes the emails for you to approve. Nothing is ever sent without your approval. ${auto.runs ? `It has started ${auto.runs} searches so far.` : ""}`),
@@ -104,7 +118,8 @@ export function assistant() {
           reload();
         } }, `Approve and send ${batch.can_approve_now}`) : h("p", { class: "muted" }, `Today's limit of ${batch.daily_limit} emails is used. The rest can be approved tomorrow.`),
       ) : null,
-      blocked ? h("div", { class: "notice" }, "Finish your profile first: ", profile.missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : h("div", { class: "sheet" }, start),
+      chooser,
+      blocked ? h("div", { class: "notice" }, "Finish your profile first: ", missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : h("div", { class: "sheet" }, start),
       h("p", { class: "muted" }, "Searches run on NEXINTERN's servers. Closing the app, logging out or losing signal does not stop them."),
       shown.length ? shown.map((t) => taskCard(t, reload)) : empty("Nothing has run yet", "Your searches and their progress will appear here."),
     ];
