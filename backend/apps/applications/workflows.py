@@ -79,7 +79,7 @@ def _check_profile(ctx):
         return {"states": [], "roles": asked["roles"], "focus": False, "industries": [], "nationwide": False, "placement_type": "JOB",
                 "request": str(ctx.input.get("request_text", ""))[:2000]}
     nationwide = False if focus else ctx.input.get("nationwide", settings.PLACEMENT_NATIONWIDE)
-    return {"states": asked["states"] or preference.preferred_states, "roles": asked["roles"], "focus": focus,
+    return {"states": asked["states"] or preference.preferred_states, "roles": asked["roles"], "focus": focus, "course": profile.course_of_study,
             "industries": preference.preferred_industries, "nationwide": bool(nationwide),
             "placement_type": preference.placement_type, "request": str(ctx.input.get("request_text", ""))[:2000]}
 

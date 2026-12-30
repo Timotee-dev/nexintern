@@ -217,3 +217,11 @@ class PlacesTests(SimpleTestCase):
         from apps.companies.places import TOWNS
         self.assertGreaterEqual(len(TOWNS), 37)
         self.assertTrue(all(len(t) >= 3 for t in TOWNS.values()))
+
+
+class FieldTests(SimpleTestCase):
+    def test_field_of_course(self):
+        from apps.companies.discovery import field_of
+        self.assertEqual(field_of("Medicinal Chemistry"), "science")
+        self.assertEqual(field_of("Computer Science"), "ict")
+        self.assertEqual(field_of("Accounting"), "other")

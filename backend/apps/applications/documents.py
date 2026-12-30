@@ -294,6 +294,7 @@ _SKILL_GROUPS = (
     ("Languages", ("python", "java", "javascript", "typescript", "c++", "c#", "c", "php", "sql", "go", "kotlin", "dart", "html", "css", "bash")),
     ("Frameworks", ("django", "django rest framework", "drf", "flask", "fastapi", "react", "next.js", "node.js", "express", "spring", "laravel", "flutter", "celery", "bootstrap", "tailwind")),
     ("Data and AI", ("machine learning", "data analysis", "pandas", "numpy", "tensorflow", "pytorch", "excel", "power bi", "tableau", "postgresql", "mysql", "sqlite", "mongodb")),
+    ("Chemistry and lab", ("organic chemistry", "medicinal chemistry", "pharmaceutical chemistry", "analytical chemistry", "biochemistry", "pharmacology", "spectroscopy", "chromatography", "titration", "drug design", "good laboratory practice", "laboratory safety", "laboratory techniques", "microbiology", "quality control", "chemdraw", "research")),
     ("Security", ("network security", "cryptography", "ethical hacking", "penetration testing", "information security", "digital forensics", "incident response", "risk assessment", "security operations", "wireshark", "kali linux", "cloud security")),
     ("Tools", ("git", "github", "docker", "linux", "postman", "figma", "aws", "render", "vs code")),
 )

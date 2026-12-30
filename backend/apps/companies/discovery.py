@@ -362,6 +362,20 @@ def curated_placements() -> list[dict]:
         return []
 
 
+ICT_WORDS = ("computer", "software", "information tech", "informatics", "cyber", "data science", "information system", "electronic", "telecom")
+SCIENCE_WORDS = ("chem", "pharm", "biochem", "biolog", "microbio", "medicinal", "laborator", "food science", "biotech", "toxicolog", "physiolog")
+SCIENCE_SECTORS = {"manufacturing", "health", "agriculture", "oil and gas", "government"}
+ICT_SECTORS = {"software", "hardware", "fintech"}
+
+
+def field_of(course: str) -> str:
+    """ict, science or other: decides which researched places and which built-in sectors make sense for this student's course."""
+    c = (course or "").lower()
+    if any(w in c for w in SCIENCE_WORDS):
+        return "science"
+    return "ict" if (not c or any(w in c for w in ICT_WORDS)) else "other"
+
+
 def add_curated(ctx, wanted, ids, found, only_states=None) -> int:
     """
     Add places that were researched by hand (SIWES lists, adverts, directories) with their public contacts.
@@ -373,7 +387,9 @@ def add_curated(ctx, wanted, ids, found, only_states=None) -> int:
     applied = set(Application.objects.filter(student__user=ctx.task.user).exclude(status="DISCOVERED").values_list("company_id" if False else "opportunity__company__normalized_name", flat=True))
     states = {s.lower() for s in (only_states or wanted.get("states") or [])}
     restrict = bool(only_states)
+    field = field_of(wanted.get("course", ""))
     rows = [r for r in curated_placements() if r.get("emails") and r.get("until") != "paused"
+            and (r.get("field", "ict") in (field, "any"))
             and not (r.get("until") and r["until"] < date.today().isoformat())
             and (not restrict or r["state"].lower() in states)]
     rows.sort(key=lambda r: (0 if r["state"].lower() in states else 1, FIT_ORDER.get(r["fit"], 3), 1 if r["pay"] == "fee" else 0))
@@ -410,7 +426,9 @@ def add_from_list(ctx, wanted, rng, ids, found, only_states=None) -> int:
     """Add organisations from the built-in list that this student has not yet applied to. A starting point, never evidence."""
     from apps.applications.models import Application
     applied = set(Application.objects.filter(student__user=ctx.task.user).exclude(status="DISCOVERED").values_list("opportunity__company__domain", flat=True))
-    rows = [r for r in seed_organisations() if r[1] not in applied and (not only_states or r[3].lower() in {x.lower() for x in only_states})]
+    field = field_of(wanted.get("course", ""))
+    rows = [r for r in seed_organisations() if r[1] not in applied
+            and (field != "science" or r[2].strip().lower() in SCIENCE_SECTORS) and (field != "other" or r[2].strip().lower() not in ICT_SECTORS) and (not only_states or r[3].lower() in {x.lower() for x in only_states})]
     preferred = {s.lower() for s in wanted.get("states", [])}
     rng.shuffle(rows)
     rows.sort(key=lambda r: 0 if r[3].lower() in preferred else 1)  # the student's own states first

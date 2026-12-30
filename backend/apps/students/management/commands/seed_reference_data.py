@@ -53,6 +53,8 @@ SKILLS = [
     "Graphic Design", "Adobe Photoshop", "Canva", "Technical Writing", "Content Writing", "Digital Marketing",
     "SEO", "Project Management", "Agile", "Scrum", "Accounting", "Bookkeeping", "QuickBooks",
     "Financial Analysis", "Auditing", "Customer Service", "Public Speaking", "Research",
+    "Organic Chemistry", "Medicinal Chemistry", "Pharmaceutical Chemistry", "Analytical Chemistry", "Biochemistry", "Pharmacology", "Spectroscopy", "Chromatography",
+    "Titration", "Drug Design", "Good Laboratory Practice", "Laboratory Safety", "ChemDraw", "Microsoft Word", "Microsoft PowerPoint",
     "Laboratory Techniques", "Microbiology", "Quality Control", "Health and Safety", "Surveying", "GIS",
     "Electrical Installation", "Computer Hardware", "Technical Support", "Video Editing", "Photography",
     "Microsoft Word", "Microsoft PowerPoint",
