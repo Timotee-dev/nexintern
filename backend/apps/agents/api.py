@@ -11,7 +11,9 @@ from rest_framework.views import APIView
 from apps.audit.models import record as audit
 from apps.common.api import Conflict
 
-from . import engine
+from apps.integrations.models import EmailAccount
+
+from . import autosend, engine
 from .models import AgentApproval, AgentStep, AgentTask, AutoSearch
 
 
@@ -169,7 +171,8 @@ class AutoSearchView(APIView):
     """The student's standing search: on/off, and an optional focus such as "software engineering in Ondo State"."""
 
     def _body(self, auto):
-        return {"enabled": auto.enabled, "focus": auto.focus, "runs": auto.runs, "last_started_at": auto.last_started_at,
+        return {"enabled": auto.enabled, "auto_send": auto.auto_send, "gmail_connected": EmailAccount.objects.filter(user=auto.user, status=EmailAccount.Status.CONNECTED).exists(),
+                "focus": auto.focus, "runs": auto.runs, "last_started_at": auto.last_started_at,
                 "every_hours": settings.PLACEMENT_AUTO_INTERVAL_HOURS, "available": settings.PLACEMENT_AUTO_ENABLED}
 
     def get(self, request):
@@ -182,6 +185,14 @@ class AutoSearchView(APIView):
             auto.enabled = bool(request.data["enabled"])
         if "focus" in request.data:
             auto.focus = str(request.data["focus"]).strip()[:500]
+        released = 0
+        if "auto_send" in request.data:
+            turn_on = bool(request.data["auto_send"])
+            if turn_on and not EmailAccount.objects.filter(user=request.user, status=EmailAccount.Status.CONNECTED).exists():
+                return Response({"detail": "Connect your Gmail first, then switch on autonomous sending."}, status=400)
+            auto.auto_send = turn_on
         auto.save()
-        audit("agent.auto_search.update", actor=request.user, target=auto, request=request, enabled=auto.enabled)
-        return Response(self._body(auto))
+        if auto.auto_send and "auto_send" in request.data:
+            released = autosend.release_waiting(request.user)
+        audit("agent.auto_search.update", actor=request.user, target=auto, request=request, enabled=auto.enabled, auto_send=auto.auto_send, released=released)
+        return Response({**self._body(auto), "released_now": released})

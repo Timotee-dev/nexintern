@@ -272,6 +272,40 @@ class PlacementFlowTests(PlacementBase):
         self.assertEqual(submission.documents.count(), 2)
         self.assertEqual(self.api.get(f"{APPS}?status=submitted").data["count"], 1)
 
+    def test_autonomous_mode_sends_at_once_without_asking(self):
+        from apps.agents.models import AutoSearch
+        self.connect_mailbox()
+        AutoSearch.objects.update_or_create(user=self.user, defaults={"auto_send": True})
+        self.find()
+        self.assertEqual(len(self.gmail.sent), 1)
+        self.assertEqual(self.application().status, S.SUBMITTED)
+        self.assertEqual(AgentApproval.objects.get().decision_note, "Sent automatically (autonomous mode)")
+
+    def test_autonomous_mode_off_still_waits(self):
+        self.connect_mailbox()
+        self.find()
+        self.assertEqual(self.gmail.sent, [])
+        self.assertEqual(self.application().status, S.AWAITING_APPROVAL)
+
+    def test_switching_autonomous_on_sends_what_is_already_waiting(self):
+        self.connect_mailbox()
+        self.find()
+        self.assertEqual(self.gmail.sent, [])
+        res = self.api.put("/api/v1/agents/auto-search/", {"auto_send": True}, format="json")
+        self.assertEqual((res.status_code, res.data["released_now"]), (200, 1))
+        self.run_workflow("applications.submit")  # the worker picks the released task up
+        self.assertEqual(len(self.gmail.sent), 1)
+        self.assertEqual(self.application().status, S.SUBMITTED)
+
+    def test_autonomous_needs_gmail_and_leaves_manual_applications_alone(self):
+        res = self.api.put("/api/v1/agents/auto-search/", {"auto_send": True}, format="json")
+        self.assertEqual(res.status_code, 400)
+        self.find()  # no mailbox: the destination is MANUAL
+        self.connect_mailbox()
+        self.api.put("/api/v1/agents/auto-search/", {"auto_send": True}, format="json")
+        self.assertEqual(self.application().status, S.AWAITING_APPROVAL)
+        self.assertEqual(self.gmail.sent, [])
+
     def test_a_crash_after_sending_does_not_send_twice(self):
         self.connect_mailbox()
         self.find()

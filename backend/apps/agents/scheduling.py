@@ -19,7 +19,21 @@ log = logging.getLogger(__name__)
 ACTIVE = ("QUEUED", "INITIALIZING", "RUNNING", "WAITING_FOR_APPROVAL", "PAUSED", "RETRYING")
 
 
+def release_autonomous() -> int:
+    """Autonomous students: send whatever is waiting, so emails held back by the daily limit go out once there is room."""
+    from . import autosend
+
+    total = 0
+    for auto in AutoSearch.objects.filter(auto_send=True).select_related("user").iterator():
+        try:
+            total += autosend.release_waiting(auto.user)
+        except Exception:  # noqa: BLE001 - one student's problem must not stop everyone else's
+            log.exception("could not release waiting emails", extra={"user": str(auto.user_id)})
+    return total
+
+
 def start_due_searches(now=None) -> int:
+    release_autonomous()
     if not settings.PLACEMENT_AUTO_ENABLED:
         return 0
     now = now or timezone.now()

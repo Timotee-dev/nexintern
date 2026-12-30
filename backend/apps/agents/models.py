@@ -221,6 +221,8 @@ class AutoSearch(BaseModel):
     focus = models.CharField(max_length=500, blank=True)  # e.g. "software engineering in Ondo State"; empty = all of Nigeria
     last_started_at = models.DateTimeField(null=True, blank=True)
     runs = models.PositiveIntegerField(default=0)
+    # Autonomous mode: emails go out without waiting for the student, as soon as they are written. Off by default.
+    auto_send = models.BooleanField(default=False)
 
     class Meta:
         db_table = "agent_auto_searches"

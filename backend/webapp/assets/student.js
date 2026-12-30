@@ -90,13 +90,25 @@ export function assistant() {
     const blocked = missing.length > 0;
     const standing = auto.available ? h("div", { class: "sheet" },
       h("h2", {}, "Keep searching for me"),
-      h("p", {}, `While this is on, NEXINTERN looks for new organisations by itself every ${auto.every_hours} hours and writes the emails for you to approve. Nothing is ever sent without your approval. ${auto.runs ? `It has started ${auto.runs} searches so far.` : ""}`),
+      h("p", {}, `While this is on, NEXINTERN looks for new organisations by itself every ${auto.every_hours} hours and writes the emails for you to approve. ${auto.auto_send ? "Emails are sent automatically." : "Nothing is sent without your approval."} ${auto.runs ? `It has started ${auto.runs} searches so far.` : ""}`),
       form([
         { name: "enabled", label: "Search continuously", type: "checkbox", value: auto.enabled },
         { name: "focus", label: "What to look for (optional)", type: "text", value: auto.focus, placeholder: "software engineering in Ondo State", hint: "Empty means all of Nigeria, every sector." },
       ], async (v) => { await api("/agents/auto-search/", { method: "PUT", body: v }); toast(v.enabled ? "Continuous search is on." : "Continuous search is off."); reload(); }, "Save")) : null;
+    const autonomous = h("div", { class: "sheet" },
+      h("h2", {}, "Send automatically"),
+      h("p", {}, auto.auto_send
+        ? `Autonomous mode is on. Every email is sent from your Gmail as soon as it is written, up to ${batch.daily_limit} a day. Applications that need you to apply on a website or by phone still wait for you.`
+        : "Off: you read each email and approve it before it is sent. Switch it on and NEXINTERN sends each email from your Gmail as soon as it is written, and sends every email already waiting right now."),
+      auto.gmail_connected ? form([{ name: "auto_send", label: "Send my emails automatically", type: "checkbox", value: auto.auto_send }],
+        async (v) => {
+          const r = await api("/agents/auto-search/", { method: "PUT", body: { auto_send: v.auto_send } });
+          toast(r.auto_send ? (r.released_now ? `Autonomous mode is on. ${r.released_now} waiting email${r.released_now === 1 ? " is" : "s are"} being sent now.` : "Autonomous mode is on. New emails will be sent as soon as they are written.") : "Autonomous mode is off. You approve each email again.");
+          reload();
+        }, "Save") : h("p", { class: "notice" }, "Connect your Gmail first, so there is somewhere to send from. ", link("/app/settings", "Connect Gmail")));
     return [
       standing,
+      autonomous,
       batch.waiting ? h("div", { class: "notice good" },
         h("p", {}, `${batch.waiting} personal email${batch.waiting === 1 ? " is" : "s are"} written and waiting for you. Open them under Applications to read them first.`),
         batch.can_approve_now ? h("button", { class: "btn primary", onclick: async () => {

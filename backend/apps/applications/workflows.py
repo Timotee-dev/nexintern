@@ -312,8 +312,22 @@ def _freeze(ctx):
     return payload
 
 
+def _auto_approve(ctx, application):
+    """Autonomous mode: approve a real email send at once, inside today's limit. Everything else waits for the student."""
+    from apps.agents import autosend
+
+    approval = ctx.request_approval(SUBMISSION_APPROVAL_KIND, ctx.outputs["freeze"], application=application,
+                                    expires_in=timedelta(days=settings.APPROVAL_VALID_DAYS))
+    if (approval.status == AgentApproval.Status.PENDING and autosend.is_email(approval)
+            and autosend.enabled_for(ctx.task.user) and autosend.room_today(ctx.task.user) > 0):
+        approval.status, approval.decided_at = AgentApproval.Status.APPROVED, timezone.now()
+        approval.decision_note = "Sent automatically (autonomous mode)"
+        approval.save(update_fields=["status", "decided_at", "decision_note", "updated_at"])
+
+
 def _approve(ctx):
     application = _application(ctx)
+    _auto_approve(ctx, application)
     approval = ctx.require_approval(SUBMISSION_APPROVAL_KIND, ctx.outputs["freeze"], application=application,
                                     expires_in=timedelta(days=settings.APPROVAL_VALID_DAYS))
     if approval.status == AgentApproval.Status.APPROVED:
