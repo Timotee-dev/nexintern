@@ -131,6 +131,8 @@ def queries_for(wanted: dict, course: str, rng: random.Random | None = None) -> 
     if wanted.get("nationwide"):
         rng = rng or random.Random()
         sectors, cities = rng.sample(SECTORS, len(SECTORS)), rng.sample(CITIES, len(CITIES))
+        fit = COURSE_FIELDS.get(field_of(course), (None, set(), []))[2]
+        sectors = [*fit, *[x for x in sectors if x not in fit]]  # the sectors that suit the course come first
         for st in rng.sample(NIGERIAN_STATES, 6):  # the evidence sources that worked, in every part of the country
             queries += [f"companies that accept SIWES students in {st} Nigeria", f"SIWES employers {course or 'ICT'} {st} Nigeria email"]
         for i, sector in enumerate(sectors):
@@ -152,7 +154,10 @@ def focus_queries(states: list[str], roles: list[str], course: str, rng: random.
         queries += [f"companies that accept SIWES students in {state} Nigeria", f"SIWES employers list {state} Nigeria email",
                     f"ITF SIWES employer request {state} {course or role}", f"SIWES report {role} company {state} Nigeria"]
         for town in TOWNS.get(state, [])[:2]:
-            queries += [f"software developers directory {town} Nigeria", f"companies that accept SIWES students in {town} Nigeria", f"IT companies in {town} Nigeria contact"]
+            if field_of(course) in ("ict", "general"):
+                queries += [f"software developers directory {town} Nigeria", f"companies that accept SIWES students in {town} Nigeria", f"IT companies in {town} Nigeria contact"]
+            else:
+                queries += [f"companies that accept SIWES students in {town} Nigeria", f"{course} organisations in {town} Nigeria contact", f"{course} SIWES placement {town}"]
         queries += [f"{role} company {state} Nigeria contact us careers", f"{role} internship {state} Nigeria companies hiring students",
                     f"companies in {state} Nigeria contact email", f"list of companies in {state} Nigeria", f"business directory {state} Nigeria"]
         for town in TOWNS.get(state, []):
@@ -362,18 +367,40 @@ def curated_placements() -> list[dict]:
         return []
 
 
-ICT_WORDS = ("computer", "software", "information tech", "informatics", "cyber", "data science", "information system", "electronic", "telecom")
-SCIENCE_WORDS = ("chem", "pharm", "biochem", "biolog", "microbio", "medicinal", "laborator", "food science", "biotech", "toxicolog", "physiolog")
-SCIENCE_SECTORS = {"manufacturing", "health", "agriculture", "oil and gas", "government"}
+# What each kind of course is placed in. Used to put the right organisations first; no course is ever limited to one list.
+# field: (words found in the course name, built-in-list sectors that fit, search phrases for those sectors)
+COURSE_FIELDS = {
+    "ict": (("computer", "software", "information tech", "informatics", "cyber", "data science", "information system", "electronic", "telecom"),
+            {"software", "hardware", "fintech", "telecoms", "e-commerce", "banking", "media"}, ["software and technology", "banking and fintech", "telecommunications", "education technology"]),
+    "science": (("chem", "pharm", "biochem", "biolog", "microbio", "medicinal", "laborator", "food science", "biotech", "toxicolog", "physiolog", "physics", "geolog", "environmental"),
+                {"manufacturing", "health", "agriculture", "oil and gas", "government"}, ["healthcare and pharmaceuticals", "manufacturing", "food and beverage", "agriculture and agro-processing", "oil and gas", "mining and solid minerals"]),
+    "engineering": (("engineer", "mechatronic", "technology"), {"manufacturing", "power", "oil and gas", "construction", "telecoms", "aviation"},
+                    ["construction and engineering", "power and energy", "manufacturing", "oil and gas", "telecommunications"]),
+    "business": (("account", "business", "finance", "banking", "economics", "marketing", "management", "actuarial", "insurance", "entrepreneur", "procurement", "supply chain"),
+                 {"banking", "finance", "insurance", "fintech", "retail", "logistics", "government"}, ["banking and fintech", "consulting and accounting", "insurance and pensions", "marketing and communications", "logistics and transport"]),
+    "health": (("nursing", "medic", "health", "physio", "radiograph", "dentist", "optometry", "public health", "anatomy", "nutrition", "dietetic"),
+               {"health", "government"}, ["healthcare and pharmaceuticals", "non-profit and development", "government agency"]),
+    "law": (("law", "legal", "jurisprudence"), {"government", "banking", "insurance"}, ["legal and professional services", "government agency", "consulting and accounting"]),
+    "media": (("mass comm", "communication", "journalism", "english", "linguistic", "theatre", "film", "creative", "music", "fine art", "graphic", "public relations"),
+              {"media", "retail", "hospitality", "government"}, ["media and advertising", "marketing and communications", "education technology", "hospitality and tourism"]),
+    "education": (("education", "teaching", "pedagog", "guidance"), {"government", "media"}, ["education technology", "non-profit and development", "government agency"]),
+    "agriculture": (("agric", "forestry", "fisheries", "animal", "veterinary", "soil", "crop"), {"agriculture", "manufacturing", "government"}, ["agriculture and agro-processing", "food and beverage", "non-profit and development"]),
+    "built": (("architect", "estate", "survey", "urban", "quantity", "building", "geoinformatics"), {"construction", "government", "power"}, ["construction and engineering", "real estate and property", "government agency"]),
+    "social": (("sociolog", "psycholog", "political", "social", "international", "history", "philosoph", "religio", "geograph", "public admin", "peace", "criminolog", "anthropolog"),
+               {"government", "media", "health"}, ["non-profit and development", "government agency", "media and advertising", "consulting and accounting"]),
+}
 ICT_SECTORS = {"software", "hardware", "fintech"}
 
 
 def field_of(course: str) -> str:
-    """ict, science or other: decides which researched places and which built-in sectors make sense for this student's course."""
+    """Which kind of course this is (ict, science, engineering, business...), or 'general' when it fits none. Orders what is searched first."""
     c = (course or "").lower()
-    if any(w in c for w in SCIENCE_WORDS):
-        return "science"
-    return "ict" if (not c or any(w in c for w in ICT_WORDS)) else "other"
+    if not c:
+        return "ict"
+    for name, (words, _, _) in COURSE_FIELDS.items():
+        if any(w in c for w in words):
+            return name
+    return "general"
 
 
 def add_curated(ctx, wanted, ids, found, only_states=None) -> int:
@@ -428,10 +455,11 @@ def add_from_list(ctx, wanted, rng, ids, found, only_states=None) -> int:
     applied = set(Application.objects.filter(student__user=ctx.task.user).exclude(status="DISCOVERED").values_list("opportunity__company__domain", flat=True))
     field = field_of(wanted.get("course", ""))
     rows = [r for r in seed_organisations() if r[1] not in applied
-            and (field != "science" or r[2].strip().lower() in SCIENCE_SECTORS) and (field != "other" or r[2].strip().lower() not in ICT_SECTORS) and (not only_states or r[3].lower() in {x.lower() for x in only_states})]
+            and (field in ("ict", "general") or r[2].strip().lower() not in ICT_SECTORS or r[2].strip().lower() in COURSE_FIELDS[field][1]) and (not only_states or r[3].lower() in {x.lower() for x in only_states})]
     preferred = {s.lower() for s in wanted.get("states", [])}
     rng.shuffle(rows)
-    rows.sort(key=lambda r: 0 if r[3].lower() in preferred else 1)  # the student's own states first
+    fits = COURSE_FIELDS.get(field, (None, set(), []))[1]
+    rows.sort(key=lambda r: (0 if r[3].lower() in preferred else 1, 0 if r[2].strip().lower() in fits else 1))  # own states first, then sectors that fit the course
     added = 0
     for name, domain, sector, state in rows:
         if added >= settings.DISCOVERY_SEED_COMPANIES:

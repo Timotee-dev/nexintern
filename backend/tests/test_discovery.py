@@ -224,4 +224,8 @@ class FieldTests(SimpleTestCase):
         from apps.companies.discovery import field_of
         self.assertEqual(field_of("Medicinal Chemistry"), "science")
         self.assertEqual(field_of("Computer Science"), "ict")
-        self.assertEqual(field_of("Accounting"), "other")
+        self.assertEqual(field_of("Accounting"), "business")
+        self.assertEqual(field_of("Law"), "law")
+        self.assertEqual(field_of("Mass Communication"), "media")
+        self.assertEqual(field_of("Civil Engineering"), "engineering")
+        self.assertEqual(field_of("Basket Weaving"), "general")
