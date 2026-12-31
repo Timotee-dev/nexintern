@@ -203,6 +203,24 @@ class ApplicationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
         audit("application.revise", actor=request.user, target=application, request=request, fields=sorted(changes))
         return Response({**ApplicationDetailSerializer(application).data, "submission_task": str(task.pk)})
 
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def bounced(self, request, pk=None):
+        """The student saw this email bounce in her own Gmail. The address is marked bad for everyone, so it is never used again."""
+        from apps.companies.models import CompanyContact
+        application = self.get_object()
+        submission = application.submissions.order_by("-created_at").first()
+        if submission is None or submission.channel != "EMAIL":
+            raise Conflict("Only an email that was sent can be reported as bounced.")
+        contact = CompanyContact.objects.filter(company=application.opportunity.company, kind="EMAIL", value=submission.destination.lower()).first()
+        if contact:
+            contact.check_status, contact.check_detail, contact.checked_at = "INVALID", "reported as bounced", timezone.now()
+            contact.save(update_fields=["check_status", "check_detail", "checked_at", "updated_at"])
+        application.next_action = "This address bounced. Try the company's phone or WhatsApp, or look for another address on its website."
+        application.save(update_fields=["next_action", "updated_at"])
+        audit("application.bounced", actor=request.user, target=application, request=request, destination=submission.destination)
+        return Response(ApplicationDetailSerializer(application).data)
+
     @action(detail=True, methods=["post"], url_path="confirm-manual-submission")
     @transaction.atomic
     def confirm_manual_submission(self, request, pk=None):

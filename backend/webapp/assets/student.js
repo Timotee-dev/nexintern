@@ -36,7 +36,7 @@ export function overview() {
     const running = tasks.results.filter((t) => ACTIVE.includes(t.status) && t.workflow === "placement.find");
     const setup = profile.missing.length ? h("div", { class: "sheet" }, h("h2", {}, "Finish setting up"),
       h("p", {}, "The placement assistant needs these before it can work for you:"),
-      h("ul", {}, profile.missing.map((m) => h("li", {}, MISSING[m] || m))), link("/app/profile", "Complete your profile", { class: "btn primary" })) : null;
+      h("ul", {}, profile.missing.map((m) => h("li", {}, MISSING[m] || m))), h("div", { class: "row" }, link("/app/welcome", "Set up step by step", { class: "btn primary" }), link("/app/profile", "Or fill in the whole profile", { class: "btn" }))) : null;
     const lead = setup || approvals.length || running.length ? null : h("div", { class: "lead-panel" },
       h("div", {}, h("h2", {}, board.total ? "Look for more placements" : "Ready when you are"), h("p", {}, "NEXINTERN searches for organisations that fit your course and state, then writes the applications for you to approve.")),
       link("/app/assistant", "Find my placement", { class: "btn primary" }));
@@ -98,7 +98,7 @@ export function assistant() {
     const autonomous = h("div", { class: "sheet" },
       h("h2", {}, "Send automatically"),
       h("p", {}, auto.auto_send
-        ? `Autonomous mode is on. Every email is sent from your Gmail as soon as it is written, up to ${batch.daily_limit} a day. Applications that need you to apply on a website or by phone still wait for you.`
+        ? `Autonomous mode is on. Every email is sent from your Gmail as soon as it is written, up to ${batch.daily_limit} a day. Addresses it is not sure about (Gmail or Yahoo boxes, or ones it could not check) and applications that need a website or a phone call still wait for you.`
         : "Off: you read each email and approve it before it is sent. Switch it on and NEXINTERN sends each email from your Gmail as soon as it is written, and sends every email already waiting right now."),
       auto.gmail_connected ? form([{ name: "auto_send", label: "Send my emails automatically", type: "checkbox", value: auto.auto_send }],
         async (v) => {
@@ -117,7 +117,7 @@ export function assistant() {
           reload();
         } }, `Approve and send ${batch.can_approve_now}`) : h("p", { class: "muted" }, `Today's limit of ${batch.daily_limit} emails is used. The rest can be approved tomorrow.`),
       ) : null,
-      blocked ? h("div", { class: "notice" }, "Finish your profile first: ", missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/profile", "Go to profile")) : h("div", { class: "sheet" }, start),
+      blocked ? h("div", { class: "notice" }, "Finish your profile first: ", missing.map((m) => MISSING[m] || m).join(", "), ". ", link("/app/welcome", "Set up step by step"), " or ", link("/app/profile", "go to your profile")) : h("div", { class: "sheet" }, start),
       h("p", { class: "muted" }, "Searches run on NEXINTERN's servers. Closing the app, logging out or losing signal does not stop them."),
       shown.length ? shown.map((t) => taskCard(t, reload)) : empty("Nothing has run yet", "Your searches and their progress will appear here."),
     ];
@@ -204,6 +204,7 @@ export function emails() {
         h("div", { class: "row", style: "margin-top:.7rem" },
           link(`/app/applications/${d.id}`, sent(d) ? "View" : d.pending_approval ? "Review and send" : "Open", { class: d.pending_approval ? "btn primary" : "btn" }),
           copy((d.channel === "PHONE" ? "" : `Subject: ${d.subject}\n\n`) + d.body),
+          sent(d) && d.channel !== "PHONE" ? act("It bounced", async () => { if (confirm("Did this email bounce in your Gmail? NEXINTERN will stop using this address for everyone.")) { await post(`/applications/${d.id}/bounced/`); toast("Thanks. That address will not be used again."); reload(); } }, { class: "quiet" }) : null,
           d.to_phone ? h("a", { class: "btn", href: `https://wa.me/${d.to_phone.replace(/\D/g, "").replace(/^0/, "234")}`, target: "_blank", rel: "noopener noreferrer" }, "Open WhatsApp") : null)))];
   }, "One email per organisation, written from your profile and what we know about the place.");
   node.then((n) => poll(n, 5000, () => live));
@@ -488,4 +489,117 @@ export function jobs() {
   }, "Remote jobs, kept apart from your SIWES and internship search.");
   node.then((n) => poll(n, 4000, () => live));
   return node;
+}
+
+// --- first-time setup: a few short pages, every one of them skippable ------------------------------------------
+export function welcomeSeen() { try { return localStorage.getItem(`nexintern.welcome.${session.user?.id || session.user?.email}`) === "1"; } catch { return true; } }
+
+export function welcome() {
+  return page("Let's set up your profile", async () => {
+    const me = await api("/students/me/");
+    const pref = me.preference;
+    const key = `nexintern.welcome.${session.user.id || session.user.email}`;
+    const box = h("div", {});
+    let index = 0;
+    const leave = async () => {
+      try { localStorage.setItem(key, "1"); } catch { /* private browsing: the page is simply offered again next time */ }
+      try { await post("/students/me/complete-onboarding/"); } catch { /* still missing something: that is fine, the profile page says what */ }
+      const fresh = await api("/students/me/");
+      toast(fresh.missing.length ? "You can finish the rest any time from your profile." : "You are all set.");
+      go(fresh.missing.length ? "/app" : "/app/assistant");
+    };
+    const nav = (isLast) => h("div", { class: "row", style: "margin-top:1rem" },
+      index > 0 ? h("button", { type: "button", class: "quiet", onclick: () => { index--; draw(); } }, "Back") : null,
+      isLast ? null : h("button", { type: "button", class: "quiet", onclick: () => { index++; draw(); } }, "Skip this page"),
+      h("button", { type: "button", class: "quiet", onclick: leave }, "Skip setup for now"));
+    const go_on = () => { index++; draw(); };
+
+    const school = () => {
+      const chosen = { id: me.university || "", name: me.university_name || "" };
+      const shown = h("div", {});
+      const results = h("ul", { class: "results", hidden: true });
+      const search = h("input", { type: "search", placeholder: "Type your school's name, e.g. UNIMED or Lagos", "aria-label": "Search institutions", autocomplete: "off" });
+      const showChosen = () => shown.replaceChildren(chosen.id ? h("div", { class: "chosen" }, icon("check", 18), chosen.name) : h("p", { class: "muted" }, "No institution chosen yet."));
+      let lookup = 0;
+      search.addEventListener("input", async () => {
+        const term = search.value.trim(), ticket = ++lookup;
+        if (term.length < 2) { results.hidden = true; return; }
+        const found = (await api(`/universities/?search=${encodeURIComponent(term)}`)).results;
+        if (ticket !== lookup) return;
+        results.replaceChildren(...found.map((u) => h("li", {}, h("button", { type: "button", onclick: () => { chosen.id = u.id; chosen.name = u.name; showChosen(); results.hidden = true; search.value = ""; } },
+          h("span", {}, u.name), h("small", {}, [u.short_name, u.state].filter(Boolean).join(" · "))))),
+          h("li", {}, h("button", { type: "button", onclick: async () => { const name = prompt("Full name of your institution", term); if (name) { const made = await post("/universities/", { name }); chosen.id = made.id; chosen.name = made.name; showChosen(); results.hidden = true; } } },
+            h("span", {}, found.length ? "Mine isn't in this list: add it" : `No match for "${term}": add it`))));
+        results.hidden = false;
+      });
+      showChosen();
+      return [h("h2", {}, "Where do you study?"), h("p", { class: "muted" }, "Your school and course decide which organisations are worth writing to."),
+        h("div", { class: "field" }, h("label", {}, "Institution"), shown, h("div", { class: "picker" }, search, results)),
+        form([{ name: "course_of_study", label: "Course of study", value: me.course_of_study }, { name: "academic_level", label: "Level", value: me.academic_level, placeholder: "300, ND2, HND1…" },
+          { name: "matric_number", label: "Matric number (optional)", value: me.matric_number }],
+        async (v) => { const body = { ...v }; if (chosen.id) body.university = chosen.id; await api("/students/me/", { method: "PATCH", body }); Object.assign(me, v, { university: chosen.id, university_name: chosen.name }); go_on(); }, "Save and continue")];
+    };
+
+    const where = () => {
+      const picked = new Set(pref.preferred_states || []);
+      const chips = h("div", { class: "chips", role: "group", "aria-label": "States you can work in" }, STATES.map((name) => {
+        const chip = h("button", { type: "button", class: "chip", "aria-pressed": String(picked.has(name)), onclick: () => { picked.has(name) ? picked.delete(name) : picked.add(name); chip.setAttribute("aria-pressed", String(picked.has(name))); } }, name);
+        return chip;
+      }));
+      return [h("h2", {}, "Where and when?"), h("p", { class: "muted" }, "NEXINTERN only looks in the states you tap, and writes the start date into each application."),
+        h("div", { class: "field" }, h("label", {}, "States you can work in"), chips),
+        form([{ name: "state_of_residence", label: "State you live in now", type: "select", options: ["", ...STATES], value: me.state_of_residence },
+          { name: "placement_type", label: "What are you looking for?", type: "select", options: [["SIWES", "SIWES / industrial training"], ["INTERNSHIP", "General internship"], ["GRADUATE", "Graduate internship"]], value: pref.placement_type },
+          { name: "duration_months", label: "How many months?", type: "number", value: pref.duration_months, min: 1, max: 24 },
+          { name: "expected_start_date", label: "When can you start?", type: "date", value: pref.expected_start_date || "" }],
+        async (v) => {
+          const preference = { placement_type: v.placement_type, duration_months: v.duration_months, expected_start_date: v.expected_start_date || null, preferred_states: STATES.filter((n) => picked.has(n)) };
+          await api("/students/me/", { method: "PATCH", body: { state_of_residence: v.state_of_residence, preference } });
+          me.state_of_residence = v.state_of_residence; Object.assign(pref, preference); go_on();
+        }, "Save and continue")];
+    };
+
+    const skillsPage = async () => {
+      const skills = (await api("/students/me/skills/")).filter((s) => s.confirmed);
+      return [h("h2", {}, "What do you know?"), h("p", { class: "muted" }, "Add what you have studied or used, one at a time. Be honest: applications describe each skill exactly as you say it here."),
+        h("div", { class: "row", style: "margin-bottom:.8rem" }, skills.length ? skills.map((s) => h("span", { class: "tag good" }, s.name)) : h("small", {}, "Nothing added yet.")),
+        form([{ name: "name", label: "A skill or area you know", required: true, placeholder: "Python, or Organic Chemistry" },
+          { name: "level", label: "How well do you know it?", type: "select", options: [["beginner", "I have studied it (theory)"], ["intermediate", "I have used it"], ["advanced", "I use it confidently"]] }],
+        async (v) => { await post("/students/me/skills/", v); draw(); }, "Add this skill"),
+        h("div", { class: "row", style: "margin-top:1rem" }, h("button", { type: "button", class: "primary", onclick: go_on }, "Continue"))];
+    };
+
+    // One page per kind of evidence an employer actually reads. Each entry becomes a bullet on the CV and a line in the emails.
+    const evidencePage = (heading, intro, kinds, titleLabel, orgLabel, descLabel, descHint, dated) => async () => {
+      const items = (await api("/students/me/experiences/")).filter((e) => kinds.some(([k]) => k === e.kind));
+      return [h("h2", {}, heading), h("p", { class: "muted" }, intro),
+        items.length ? h("ul", { class: "list", style: "margin-bottom:1rem" }, items.map((e) => h("li", {}, h("b", {}, e.title), e.organization ? ` · ${e.organization}` : ""))) : null,
+        form([kinds.length > 1 ? { name: "kind", label: "What is it?", type: "select", options: kinds } : null,
+          { name: "title", label: titleLabel, required: true }, { name: "organization", label: orgLabel },
+          dated ? { name: "start_date", label: "Started", type: "date" } : null, dated ? { name: "end_date", label: "Ended (leave empty if it is ongoing)", type: "date" } : null,
+          { name: "description", label: descLabel, type: "textarea", rows: 4, hint: descHint }].filter(Boolean),
+        async (v) => { await post("/students/me/experiences/", { ...v, kind: v.kind || kinds[0][0], start_date: v.start_date || null, end_date: v.end_date || null }); draw(); }, "Add this"),
+        h("div", { class: "row", style: "margin-top:1rem" }, h("button", { type: "button", class: "primary", onclick: go_on }, "Continue"))];
+    };
+    const projectsPage = evidencePage("What have you built or worked on?", "Class projects, lab practicals, research, final-year work, anything you made. Employers read this first, so it is the best thing you can add.",
+      [["PROJECT", "Project"]], "Name of the project", "Where (school, group or company)", "What did you do, and what came of it?", "One point per line, starting with what you did. Each line becomes a bullet on your CV.", true);
+    const experiencePage = evidencePage("Work, leadership or volunteering", "Part-time work, an internship, a class or society role, volunteering. A leadership role at school counts.",
+      [["EXPERIENCE", "Work, internship or volunteering"]], "Your role", "Organisation", "What did you do there?", "One point per line. Say what you did, not just what the job was called.", true);
+    const certsPage = evidencePage("Courses and certificates", "Training you have completed and subjects you have studied that relate to the work you want.",
+      [["CERTIFICATION", "Certificate or training"], ["COURSEWORK", "Course or topic I have studied"]], "Name", "Issued by or taught at", "Anything worth knowing about it (optional)", "", false);
+    const goalsPage = () => [h("h2", {}, "What work do you want to do?"), h("p", { class: "muted" }, "Say in your own words what you want to learn or do. NEXINTERN uses it to choose organisations and to write why you want to join them."),
+      form([{ name: "interests", label: "The kind of work you are looking for", type: "textarea", rows: 4, value: me.interests,
+        placeholder: "e.g. quality control in a pharmaceutical lab, or backend development with Python", hint: "One or two sentences is enough." },
+        { name: "preferred_industries", label: "Kinds of organisation you want (separate with commas)", value: (pref.preferred_industries || []).join(", "), placeholder: "Pharmaceuticals, Laboratories, Hospitals" }],
+      async (v) => { await api("/students/me/", { method: "PATCH", body: { interests: v.interests, preference: { preferred_industries: v.preferred_industries.split(",").map((x) => x.trim()).filter(Boolean) } } }); me.interests = v.interests; await leave(); }, "Save and finish")];
+
+    const pages = [school, where, skillsPage, projectsPage, experiencePage, certsPage, goalsPage];
+    const draw = async () => {
+      const bar = h("div", { class: "row", style: "margin-bottom:1rem;align-items:center" }, h("small", {}, `Page ${index + 1} of ${pages.length}`),
+        h("div", { class: "bar", style: "flex:1;min-width:6rem" }, h("i", { style: `width:${Math.round(((index + 1) / pages.length) * 100)}%` })));
+      box.replaceChildren(h("div", { class: "sheet" }, bar, ...(await pages[index]()), nav(index === pages.length - 1)));
+    };
+    await draw();
+    return [h("p", { class: "muted" }, "A few short pages. Skip any of them: NEXINTERN still works, and you can fill this in later from your profile."), box];
+  });
 }

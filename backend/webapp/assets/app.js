@@ -19,7 +19,7 @@ NAV.SUPERADMIN = NAV.PLATFORM_ADMIN;
 // path pattern -> [roles, view]. ":id" segments become arguments.
 const ROUTES = [
   ["/app", "STUDENT", student.overview], ["/app/assistant", "STUDENT", student.assistant], ["/app/matches", "STUDENT", student.matches],
-  ["/app/opportunities", "STUDENT", student.opportunities], ["/app/emails", "STUDENT", student.emails], ["/app/applications", "STUDENT", student.applications], ["/app/jobs", "STUDENT", student.jobs],
+  ["/app/opportunities", "STUDENT", student.opportunities], ["/app/emails", "STUDENT", student.emails], ["/app/applications", "STUDENT", student.applications], ["/app/jobs", "STUDENT", student.jobs], ["/app/welcome", "STUDENT", student.welcome],
   ["/app/applications/:id", "STUDENT", student.application], ["/app/documents", "STUDENT", student.documents], ["/app/profile", "STUDENT", student.profile],
   ["/app/siwes", "STUDENT", student.siwes], ["/app/notifications", "*", student.notifications], ["/app/settings", "*", student.settings],
   ["/employer", "EMPLOYER", employer.organisation], ["/employer/postings", "EMPLOYER", employer.postings], ["/employer/applicants", "EMPLOYER", employer.applicants],
@@ -109,6 +109,9 @@ async function signedIn(tokens) {
   session.store.set(tokens.access, tokens.refresh);
   session.user = null;
   const user = await currentUser();
+  if (user.role === "STUDENT" && !student.welcomeSeen()) {  // first time in: a few skippable pages about her profile
+    try { const me = await api("/students/me/"); if (!me.onboarding_completed_at) { go("/app/welcome"); return; } } catch { /* fall through to the dashboard */ }
+  }
   go(HOME[user.role]);
 }
 

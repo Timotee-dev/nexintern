@@ -272,8 +272,17 @@ class PlacementFlowTests(PlacementBase):
         self.assertEqual(submission.documents.count(), 2)
         self.assertEqual(self.api.get(f"{APPS}?status=submitted").data["count"], 1)
 
+    def trust_address(self, status="RISKY", value=None):
+        from apps.companies.models import CompanyContact
+        contacts = CompanyContact.objects.filter(kind="EMAIL")
+        self.acme.__class__.objects.filter(pk=self.acme.pk).update(domain="acme.com.ng")
+        if value:
+            contacts.update(value=value)
+        contacts.update(check_status=status)
+
     def test_autonomous_mode_sends_at_once_without_asking(self):
         from apps.agents.models import AutoSearch
+        self.trust_address()
         self.connect_mailbox()
         AutoSearch.objects.update_or_create(user=self.user, defaults={"auto_send": True})
         self.find()
@@ -288,6 +297,7 @@ class PlacementFlowTests(PlacementBase):
         self.assertEqual(self.application().status, S.AWAITING_APPROVAL)
 
     def test_switching_autonomous_on_sends_what_is_already_waiting(self):
+        self.trust_address()
         self.connect_mailbox()
         self.find()
         self.assertEqual(self.gmail.sent, [])
@@ -296,6 +306,25 @@ class PlacementFlowTests(PlacementBase):
         self.run_workflow("applications.submit")  # the worker picks the released task up
         self.assertEqual(len(self.gmail.sent), 1)
         self.assertEqual(self.application().status, S.SUBMITTED)
+
+    def test_autonomous_never_sends_to_a_guess_or_a_free_mail_box(self):
+        from apps.agents.models import AutoSearch
+        self.connect_mailbox()
+        AutoSearch.objects.update_or_create(user=self.user, defaults={"auto_send": True})
+        self.trust_address("UNCHECKED")  # nothing says this address works
+        self.find()
+        self.assertEqual((self.gmail.sent, self.application().status), ([], S.AWAITING_APPROVAL))
+
+    def test_a_bounce_report_retires_the_address_for_everyone(self):
+        from apps.companies.models import CompanyContact
+        self.trust_address()
+        self.connect_mailbox()
+        self.find()
+        self.decide(self.approval())
+        res = self.api.post(f"{APPS}{self.application().pk}/bounced/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(CompanyContact.objects.get(kind="EMAIL").check_status, "INVALID")
+        self.assertIn("bounced", self.application().next_action)
 
     def test_autonomous_needs_gmail_and_leaves_manual_applications_alone(self):
         res = self.api.put("/api/v1/agents/auto-search/", {"auto_send": True}, format="json")

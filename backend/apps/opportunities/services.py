@@ -19,6 +19,25 @@ NEVER_BOXES = ("noreply", "no-reply", "donotreply", "privacy", "legal", "abuse",
 
 
 _CHECK_RANK = {"VALID": 0, "RISKY": 1, "UNCHECKED": 2}
+FREE_MAIL = ("gmail.com", "yahoo.com", "yahoo.co.uk", "ymail.com", "hotmail.com", "outlook.com", "live.com", "aol.com", "icloud.com", "proton.me", "protonmail.com", "rocketmail.com")
+
+
+def is_trusted_address(contact) -> bool:
+    """
+    Safe to send without the student reading it first? A mailbox the mail server confirmed, or an address on the
+    organisation's own domain that is not a catch-all guess. A free-mail address (gmail, yahoo...) or an unchecked one
+    is more likely to bounce, so it always waits for the student.
+    """
+    status = getattr(contact, "check_status", "")
+    if status == "INVALID":
+        return False
+    if status == "VALID":
+        return True
+    domain = contact.value.split("@")[-1].lower()
+    if domain in FREE_MAIL:
+        return False
+    company_domain = (getattr(getattr(contact, "company", None), "domain", None) or "").lower().removeprefix("www.")
+    return status == "RISKY" and bool(company_domain) and (domain == company_domain or domain.endswith("." + company_domain) or company_domain.endswith("." + domain))
 
 
 def rank_contacts(contacts):
@@ -32,7 +51,8 @@ def rank_contacts(contacts):
         return 0 if c.purpose in ("recruitment", "researched") else 1 if local in GOOD_BOXES else 2
 
     own = lambda c: 0 if c.value.split("@")[-1] == getattr(getattr(c, "company", None), "domain", None) else 1  # its own address first
-    return sorted(usable, key=lambda c: (_CHECK_RANK.get(getattr(c, "check_status", ""), 2), box(c), own(c)))
+    free = lambda c: 1 if c.value.split("@")[-1].lower() in FREE_MAIL else 0  # gmail and yahoo boxes bounce more: last resort
+    return sorted(usable, key=lambda c: (_CHECK_RANK.get(getattr(c, "check_status", ""), 2), free(c), own(c), box(c)))
 
 
 def best_contact(contacts):

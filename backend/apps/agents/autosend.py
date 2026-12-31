@@ -30,6 +30,17 @@ def is_email(approval) -> bool:
     return (approval.payload or {}).get("channel") == "EMAIL"
 
 
+def is_trusted(approval) -> bool:
+    """Only addresses likely to arrive are sent without the student reading them; the rest wait for her."""
+    from apps.companies.models import CompanyContact
+    from apps.opportunities.services import is_trusted_address
+
+    payload = approval.payload or {}
+    contact = (CompanyContact.objects.select_related("company")
+               .filter(company_id=(payload.get("company") or {}).get("id"), kind="EMAIL", value=str(payload.get("destination", "")).lower()).first())
+    return bool(contact and is_trusted_address(contact))
+
+
 def release_waiting(user) -> int:
     """Approve every waiting email application, up to today's limit. Returns how many were released."""
     from . import engine
@@ -40,7 +51,7 @@ def release_waiting(user) -> int:
     for approval in AgentApproval.objects.filter(user=user, kind=KIND, status=AgentApproval.Status.PENDING).order_by("created_at"):
         if released >= room_today(user):
             break
-        if not is_email(approval):
+        if not is_email(approval) or not is_trusted(approval):
             continue
         try:
             engine.decide_approval(approval, user, True, "Sent automatically (autonomous mode)")
