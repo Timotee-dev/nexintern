@@ -113,7 +113,7 @@ class DiscoveryTests(PlacementBase):
         with provider() as search:
             task = self.find()
         self.assertEqual(task.status, TaskStatus.COMPLETED, task.last_error)
-        self.assertEqual(search.call_args_list[0].kwargs["json"]["query"].split(" company")[0], "Technology")
+        self.assertIn("Lagos", search.call_args_list[0].kwargs["json"]["query"])  # nothing typed: the search follows her chosen state
         application = Application.objects.get()
         opportunity = application.opportunity
         self.assertEqual((opportunity.company.name, opportunity.application_email), ("Acme Engineering", "hr@acme-eng.com.ng"))

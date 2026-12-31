@@ -60,6 +60,22 @@ def _profile_of(ctx) -> StudentProfile:
 
 
 # === placement.find ===========================================================
+def default_request(profile) -> str:
+    """What to look for when the student wrote nothing: built from her own profile, so the search names her states and
+    her field and leaves out work that does not fit her course."""
+    preference = profile.preference
+    bits = [f"I need a {preference.duration_months}-month" if preference.duration_months else "I need a", f"{'SIWES' if preference.placement_type != 'INTERNSHIP' else 'internship'} placement"]
+    states = list(preference.preferred_states)
+    if states:
+        bits.append("in " + ", ".join(states[:4]))
+    text = " ".join(bits) + "."
+    if profile.course_of_study:
+        text += f" I study {profile.course_of_study}" + (f" ({profile.academic_level} level)" if profile.academic_level else "") + "."
+    if discovery.field_of(profile.course_of_study) != "ict":
+        text += " Not software or IT roles."
+    return text
+
+
 def _check_profile(ctx):
     profile = _profile_of(ctx)
     mode = str(ctx.input.get("mode", "")).upper()
@@ -73,15 +89,16 @@ def _check_profile(ctx):
     if missing:
         raise PermanentError("Complete your profile first. Still needed: " + ", ".join(missing))
     preference = profile.preference
-    asked = discovery.parse_request(ctx, str(ctx.input.get("request_text", "")))
+    request_text = str(ctx.input.get("request_text", "")).strip() or (default_request(profile) if preference.placement_type != "JOB" else "")
+    asked = discovery.parse_request(ctx, request_text)
     focus = bool(asked["states"])  # the student named a state in their own words: that state first, in depth
     if preference.placement_type == "JOB":
         return {"states": [], "roles": asked["roles"], "focus": False, "industries": [], "nationwide": False, "placement_type": "JOB",
-                "request": str(ctx.input.get("request_text", ""))[:2000]}
+                "request": request_text[:2000]}
     nationwide = False if focus else ctx.input.get("nationwide", settings.PLACEMENT_NATIONWIDE)
     return {"states": asked["states"] or preference.preferred_states, "roles": asked["roles"], "focus": focus, "course": profile.course_of_study,
             "industries": preference.preferred_industries, "nationwide": bool(nationwide),
-            "placement_type": preference.placement_type, "request": str(ctx.input.get("request_text", ""))[:2000]}
+            "placement_type": preference.placement_type, "request": request_text[:2000]}
 
 
 def _discover(ctx):

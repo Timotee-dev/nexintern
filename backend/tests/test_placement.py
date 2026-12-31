@@ -314,6 +314,22 @@ class PlacementFlowTests(PlacementBase):
         self.assertEqual(payload["attachments"], [])
         self.assertNotIn("my CV", self.application().documents.get(kind="EMAIL_BODY").content)
 
+    def test_an_empty_request_is_built_from_the_profile(self):
+        from apps.applications import workflows
+        profile = self.user.student_profile
+        pref = profile.preference
+        pref.preferred_states, pref.duration_months = ["Oyo"], 6
+        pref.save()
+        profile.course_of_study = "Medicinal Chemistry"
+        profile.academic_level = "300"
+        profile.save()
+        text = workflows.default_request(profile)
+        self.assertIn("6-month SIWES placement in Oyo", text)
+        self.assertIn("Medicinal Chemistry (300 level)", text)
+        self.assertIn("Not software or IT", text)
+        profile.course_of_study = "Computer Science"
+        self.assertNotIn("Not software or IT", workflows.default_request(profile))
+
     def test_a_crash_after_sending_does_not_send_twice(self):
         self.connect_mailbox()
         self.find()

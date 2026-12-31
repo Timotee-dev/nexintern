@@ -82,9 +82,9 @@ export function assistant() {
     live = shown.some((t) => ACTIVE.includes(t.status));
     const start = form([
       { name: "request_text", label: "What placement do you need?", type: "textarea", rows: 3,
-        placeholder: "I need a six-month SIWES placement in Lagos or Ondo. I'm interested in software engineering.",
+        placeholder: `Leave empty and NEXINTERN uses your profile${profile.course_of_study ? `: ${profile.course_of_study}` : ""}${(profile.preference?.preferred_states || []).length ? `, in ${profile.preference.preferred_states.slice(0, 3).join(", ")}` : ""}. Or write it yourself, for example: "I need a six-month SIWES placement in Ibadan at a laboratory or pharmaceutical company. Not software or IT."`,
         hint: "Name a state and the assistant searches it town by town, big and small organisations alike, and widens to the rest of Nigeria only if that state comes up short. Leave it empty to search all of Nigeria." },
-      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 25, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
+      { name: "max_applications", label: "How many applications to prepare", type: "number", value: 30, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
     ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: "SIWES" } }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
     const missing = profile.missing;
     const blocked = missing.length > 0;
@@ -93,7 +93,7 @@ export function assistant() {
       h("p", {}, `While this is on, NEXINTERN looks for new organisations by itself every ${auto.every_hours} hours and writes the emails for you to approve. ${auto.auto_send ? "Emails are sent automatically." : "Nothing is sent without your approval."} ${auto.runs ? `It has started ${auto.runs} searches so far.` : ""}`),
       form([
         { name: "enabled", label: "Search continuously", type: "checkbox", value: auto.enabled },
-        { name: "focus", label: "What to look for (optional)", type: "text", value: auto.focus, placeholder: "software engineering in Ondo State", hint: "Empty means all of Nigeria, every sector." },
+        { name: "focus", label: "What to look for (optional)", type: "text", value: auto.focus, placeholder: "software engineering in Ondo State", hint: "Empty means NEXINTERN uses your profile: your course and the states you chose." },
       ], async (v) => { await api("/agents/auto-search/", { method: "PUT", body: v }); toast(v.enabled ? "Continuous search is on." : "Continuous search is off."); reload(); }, "Save")) : null;
     const autonomous = h("div", { class: "sheet" },
       h("h2", {}, "Send automatically"),
