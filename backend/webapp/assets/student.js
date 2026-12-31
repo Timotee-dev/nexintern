@@ -341,9 +341,10 @@ export function profile() {
       { name: "preferred_industries", label: "Industries you want", value: pref.preferred_industries.join(", "), hint: "Separate with commas" },
       { name: "interests", label: "Interests", type: "textarea", rows: 2, value: me.interests },
       { name: "remote_ok", label: "I can take a remote placement", type: "checkbox", value: pref.remote_ok },
+      { name: "attach_cv", label: "Attach a CV to my applications", type: "checkbox", value: pref.attach_cv !== false, hint: "Off: no CV is attached and the emails do not mention one. On: your uploaded CV is attached, or the one NEXINTERN builds from this page if you have not uploaded one." },
     ], async (v) => {
       const body = { course_of_study: v.course_of_study, academic_level: v.academic_level, matric_number: v.matric_number, state_of_residence: v.state_of_residence, interests: v.interests,
-        preference: { placement_type: v.placement_type, duration_months: v.duration_months, expected_start_date: v.expected_start_date || null, remote_ok: v.remote_ok,
+        preference: { placement_type: v.placement_type, duration_months: v.duration_months, expected_start_date: v.expected_start_date || null, remote_ok: v.remote_ok, attach_cv: v.attach_cv,
           preferred_states: STATES.filter((name) => picked.has(name)), preferred_industries: v.preferred_industries.split(",").map((s) => s.trim()).filter(Boolean) } };
       if (chosen.id) body.university = chosen.id;
       await api("/students/me/", { method: "PATCH", body }); toast("Profile saved."); reload();

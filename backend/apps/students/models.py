@@ -123,6 +123,8 @@ class StudentPreference(BaseModel):
     preferred_states = models.JSONField(default=list, blank=True)
     preferred_industries = models.JSONField(default=list, blank=True)
     remote_ok = models.BooleanField(default=False)
+    # Whether applications carry a CV. Off means none is attached, whether uploaded or built; the student decides.
+    attach_cv = models.BooleanField(default=True)
 
     class Meta(BaseModel.Meta):
         db_table = "student_preferences"

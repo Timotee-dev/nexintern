@@ -306,6 +306,14 @@ class PlacementFlowTests(PlacementBase):
         self.assertEqual(self.application().status, S.AWAITING_APPROVAL)
         self.assertEqual(self.gmail.sent, [])
 
+    def test_a_student_can_turn_the_cv_off(self):
+        self.api.patch("/api/v1/students/me/", {"preference": {"attach_cv": False}}, format="json")
+        self.assertFalse(self.user.student_profile.preference.__class__.objects.get(student=self.user.student_profile).attach_cv)
+        self.find()
+        payload = self.api.get(f"/api/v1/approvals/{self.approval().pk}/").data["payload"]
+        self.assertEqual(payload["attachments"], [])
+        self.assertNotIn("my CV", self.application().documents.get(kind="EMAIL_BODY").content)
+
     def test_a_crash_after_sending_does_not_send_twice(self):
         self.connect_mailbox()
         self.find()

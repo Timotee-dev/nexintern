@@ -194,14 +194,15 @@ def _match(ctx):
 
 
 def _attachment_kinds(profile):
-    kinds = [StudentDocument.Kind.CV, StudentDocument.Kind.SIWES_LETTER]
+    kinds = ([StudentDocument.Kind.CV] if profile.preference.attach_cv else []) + [StudentDocument.Kind.SIWES_LETTER]
     have = set(profile.documents.filter(kind__in=kinds, deleted_at__isnull=True).values_list("kind", flat=True))
     return [k for k in kinds if k in have]
 
 
 def _prepare(ctx):
     profile = _profile_of(ctx)
-    documents.ensure_cv(profile)  # no CV of her own: build one from the profile so every application has one attached
+    if profile.preference.attach_cv:
+        documents.ensure_cv(profile)  # no CV of her own: build one from the profile so every application has one attached
     facts, prepared = documents.build_facts(profile), []
     for item in ctx.outputs["match"]["selected"]:
         ctx.heartbeat()
@@ -274,13 +275,15 @@ def _freeze(ctx):
     if application.status not in (S.DOCUMENTS_PREPARED, S.AWAITING_APPROVAL):
         raise PermanentError(f"This application is {application.status}; it cannot be submitted from here.")
     opportunity, company, user = application.opportunity, application.opportunity.company, ctx.task.user
-    documents.ensure_cv(application.student)  # keeps a built CV in step with the profile until the moment it is frozen for approval
+    wants_cv = application.student.preference.attach_cv
+    if wants_cv:
+        documents.ensure_cv(application.student)  # keeps a built CV in step with the profile until the moment it is frozen for approval
     email_doc, cover = documents.latest(application, K.EMAIL_BODY), documents.latest(application, K.COVER_LETTER)
     if email_doc is None:
         raise PermanentError("The application has no message to send.")
     subject, body = documents.split_subject(email_doc.content)
     attachments = []
-    for kind in (StudentDocument.Kind.CV, StudentDocument.Kind.SIWES_LETTER):
+    for kind in ((StudentDocument.Kind.CV,) if wants_cv else ()) + (StudentDocument.Kind.SIWES_LETTER,):
         document = application.student.documents.filter(kind=kind, deleted_at__isnull=True).order_by("-created_at").first()
         if document:
             attachments.append({"document_id": str(document.pk), "kind": kind, "name": document.original_name, "sha256": document.sha256})

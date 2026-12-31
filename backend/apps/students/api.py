@@ -32,7 +32,7 @@ class PreferenceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StudentPreference
-        fields = ["placement_type", "duration_months", "expected_start_date", "preferred_states", "preferred_industries", "remote_ok"]
+        fields = ["placement_type", "duration_months", "expected_start_date", "preferred_states", "preferred_industries", "remote_ok", "attach_cv"]
 
 
 class ProfileSerializer(serializers.ModelSerializer):
