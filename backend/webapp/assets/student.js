@@ -78,14 +78,16 @@ export function assistant() {
   let live = false;
   const node = page("Placement assistant", async (reload) => {
     const [profile, tasks, batch, auto] = await Promise.all([api("/students/me/"), api("/agents/tasks/"), api("/approvals/batch-summary/"), api("/agents/auto-search/")]);
-    const shown = tasks.results.filter((t) => t.workflow !== "applications.submit" && t.input?.mode !== "JOB");
+    const shown = tasks.results.filter((t) => t.workflow !== "applications.submit");
     live = shown.some((t) => ACTIVE.includes(t.status));
     const start = form([
-      { name: "request_text", label: "What placement do you need?", type: "textarea", rows: 3,
+      { name: "mode", label: "What are you looking for?", type: "select", value: "SIWES", options: [["SIWES", "SIWES, internship or placement"], ["JOB", "A remote job"]],
+        hint: "Choose a remote job and the assistant searches remote job boards that accept people in Nigeria. You can also just write \"remote job\" below." },
+      { name: "request_text", label: "What do you need?", type: "textarea", rows: 3,
         placeholder: `Leave empty and NEXINTERN uses your profile${profile.course_of_study ? `: ${profile.course_of_study}` : ""}${(profile.preference?.preferred_states || []).length ? `, in ${profile.preference.preferred_states.slice(0, 3).join(", ")}` : ""}. Or write it yourself, for example: "I need a six-month SIWES placement in Ibadan at a laboratory or pharmaceutical company. Not software or IT."`,
         hint: "Name a state and the assistant searches it town by town, big and small organisations alike, and widens to the rest of Nigeria only if that state comes up short. Leave it empty to search all of Nigeria." },
       { name: "max_applications", label: "How many applications to prepare", type: "number", value: 30, min: 1, max: 30, hint: "The assistant looks all over Nigeria, across many sectors, and writes a personal email to each organisation it finds. Nothing is sent until you approve." },
-    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: "SIWES" } }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
+    ], async (v) => { await post("/agents/tasks/", { workflow: "placement.find", input: { ...v, mode: v.mode || "SIWES" } }); toast("Search started. You can leave this page."); reload(); }, "Start the search");
     const missing = profile.missing;
     const blocked = missing.length > 0;
     const standing = auto.available ? h("div", { class: "sheet" },

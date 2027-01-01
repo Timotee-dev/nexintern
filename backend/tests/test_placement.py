@@ -557,6 +557,16 @@ class RemoteJobTests(PlacementBase):
 
 
 class AssistantModeTests(PlacementBase):
+    def test_writing_remote_job_switches_to_a_job_search_even_on_the_placement_setting(self):
+        from apps.applications import workflows
+        for text, job in (("I need a remote Django developer job", True), ("remote job", True), ("Find me remote work from home roles", True),
+                          ("6-month SIWES in Ibadan", False), ("remote internship", False), ("", False)):
+            self.assertEqual(workflows.wants_job(text), job, text)
+        profile = self.user.student_profile
+        ctx = mock.Mock(input={"mode": "SIWES", "request_text": "remote backend developer job"}, task=mock.Mock(user=self.user))
+        with mock.patch.object(workflows, "_profile_of", return_value=profile), mock.patch.object(workflows.discovery, "parse_request", return_value={"states": [], "roles": ["backend developer"]}):
+            self.assertEqual(workflows._check_profile(ctx)["placement_type"], "JOB")
+
     def test_mode_on_the_task_sets_what_is_searched(self):
         from apps.applications import workflows
         profile = self.user.student_profile

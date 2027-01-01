@@ -11,6 +11,7 @@ applications.submit   One application: freeze exactly what would be sent, wait f
 
 Both run on the durable engine, so they survive the student going offline and worker restarts.
 """
+import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -76,9 +77,20 @@ def default_request(profile) -> str:
     return text
 
 
+_JOB_WORDS = re.compile(r"\b(remote|work from home|wfh|full[- ]?time job|part[- ]?time job|freelance|a job|jobs|junior developer|developer role|paid role)\b", re.I)
+_PLACEMENT_WORDS = re.compile(r"\b(siwes|it placement|industrial training|internship|intern|attachment|placement)\b", re.I)
+
+
+def wants_job(text: str) -> bool:
+    """The student wrote 'remote' or 'job' and did not ask for SIWES or an internship: they want a job, whatever the selector says."""
+    return bool(_JOB_WORDS.search(text or "")) and not _PLACEMENT_WORDS.search(text or "")
+
+
 def _check_profile(ctx):
     profile = _profile_of(ctx)
     mode = str(ctx.input.get("mode", "")).upper()
+    if wants_job(str(ctx.input.get("request_text", ""))):
+        mode = "JOB"
     preference = getattr(profile, "preference", None)
     if preference and mode in ("SIWES", "JOB"):  # the choice made on the assistant page: it decides what is searched, and everything after it (matching, emails, CV)
         wanted = "JOB" if mode == "JOB" else ("SIWES" if preference.placement_type == "JOB" else preference.placement_type)
